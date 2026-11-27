@@ -240,6 +240,17 @@ git clone https://github.com/joeatbayes/file2consul.git
 * Run the tests with `go test ./...`. The Consul integration test runs only when `F2C_TEST_CONSUL` points at a Consul server, e.g. `F2C_TEST_CONSUL=http://127.0.0.1:8500 go test ./...` against `consul agent -dev`.
 * The file2Consule [executable](http://www.linfo.org/executable.html) can be copied to any location in the [search PATH](http://www.linfo.org/path_env_var.html).  It will always look for files relative to the [current working directory](http://www.informit.com/articles/article.aspx?p=2468330&seqNum=15) unless the paths specified on the command line are [absolute paths](https://www.linux.com/blog/absolute-path-vs-relative-path-linuxunix).   We generally leave our in the same directory where we downloaded the repository to make it easy access our sample input files.
 
+#### Docker
+
+CI publishes a multi-arch image (linux/amd64, linux/arm64) to the GitHub Container Registry on every push to `master` (`latest`, `master`, `sha-…`) and for `v*` tags (`1.2.3`, `1.2`). It contains `file2consul`, `consul2file` and `file2consul-dumb` in `/bin`.
+
+```sh
+docker run --rm -v "$PWD/data:/data" -w / -e CONSUL_HTTP_TOKEN \
+  ghcr.io/<owner>/file2consul file2consul -ENV=PROD -IN=data/config/simple/template -uri=http://consul:8500 -dryrun
+```
+
+Build locally from the repository root: `docker build -f docker/Dockerfile -t file2consul .` Use `--build-arg REGISTRY=<mirror>` to pull the base images from a Docker Hub mirror.
+
 ## Main Files
 
 
