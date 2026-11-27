@@ -56,6 +56,8 @@ Flag names are case-insensitive (`-ENV` and `-env` both work). Run `file2consul 
 | `-pathdelim` | Separator for `-in` and `-uri`. Default `::`. |
 | `-gitlab` | GitLab CI output, see [GitLab CI](#gitlab-ci). Also enables audit records and locking. |
 | `-audit-prefix` | Write an [audit record](#audit-records) under this Consul prefix for every run that changes something. Default with `-gitlab`: `file2consul/audit/`; `NONE` turns it off. |
+| `-report=file` | Write a Markdown summary for a merge request (see [Merge-request summary](#merge-request-summary)). The file name is interpolated. |
+| `-mr-comment` | Post that summary as a comment on the merge request (GitLab, needs `GITLAB_TOKEN`). |
 | `-lock-prefix` | Lock each `-prefix` in Consul under this prefix (see [Locking](#locking)). Default with `-gitlab`: `file2consul/locks/`; `NONE` turns it off. |
 | `-lock-timeout` | How long to wait for a lock. Default `10m`. |
 | `-audit-history` | Number of changes kept per key in the audit trail. Default 20. |
@@ -139,16 +141,40 @@ With `-gitlab` the job log starts with a banner listing the prefix and all inter
 The rest of the job log stays short: the diff and the plan are shown (with several `-uri` servers, one section per server), warnings and errors are shown immediately, `-dryrun` is marked with a yellow notice, and info/debug logs are collected in a collapsed **Details** section at the end. Colours are enabled because GitLab renders them (`-nocolor` or `NO_COLOR` turn them off).
 
 ```yaml
-consul-config:
-  image: ghcr.io/netdata-be/file2consul:latest
+.file2consul:
+  image: ghcr.io/netdata-be/file2consul:1
+  resource_group: file2consul-$ENV
   variables:
     CONSUL_HTTP_TOKEN: $CONSUL_TOKEN   # masked CI/CD variable
+    F2C_ARGS: -gitlab -env=$ENV -in=config/common::config/$ENV -uri=https://consul.example.com -prefix=$ENV/
+
+# Merge requests: plan only, as an MR comment and an artifact
+consul-plan:
+  extends: .file2consul
+  rules:
+    - if: $CI_PIPELINE_SOURCE == "merge_request_event"
+  variables:
+    GITLAB_TOKEN: $F2C_MR_TOKEN        # project access token, api scope
   script:
-    - file2consul -gitlab -env=PROD -in=config/template::config/prod
-        -uri=https://consul.example.com -prefix=PROD/ -prune
+    - file2consul $F2C_ARGS -dryrun -report=plan.md -mr-comment
+  artifacts:
+    expose_as: file2consul plan
+    paths: [plan.md]
+
+# Default branch: apply
+consul-apply:
+  extends: .file2consul
+  rules:
+    - if: $CI_COMMIT_BRANCH == $CI_DEFAULT_BRANCH
+  script:
+    - file2consul $F2C_ARGS -prune
 ```
 
-Use `-dryrun` in merge request pipelines to review changes before they are applied.
+### Merge-request summary
+
+`-report=plan.md` writes a Markdown summary: the variables, and per Consul server the plan, a table of changed keys (added, config changed, drift, pruned) and the full diff in a collapsed block. `-mr-comment` posts the same summary as a comment on the merge request of the pipeline; later pipelines update that comment instead of adding new ones (one comment per environment, prefix and Consul). It needs a GitLab token with `api` scope in `GITLAB_TOKEN` (or `F2C_GITLAB_TOKEN`), because `CI_JOB_TOKEN` cannot post comments. Outside a merge-request pipeline `-mr-comment` does nothing; a failure to post is a warning, not an error.
+
+The summary contains the values that change, like the job log: keep that in mind for secrets.
 
 ### Audit records
 

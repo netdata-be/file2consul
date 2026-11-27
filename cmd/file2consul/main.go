@@ -87,6 +87,9 @@ type options struct {
 	auditPrefix, auditKeepText                          string
 	auditHistory                                        int
 	lockPrefix                                          string
+	reportPath                                          string
+	mrComment                                           bool
+	report                                              *report // set with -report or -mr-comment
 	lockTimeout                                         time.Duration
 	auditKeep                                           time.Duration
 	gl                                                  *cli.GitLab // set with -gitlab
@@ -128,6 +131,8 @@ func parseArgs(args []string, stderr io.Writer) (*options, error) {
 	fs.StringVar(&o.auditPrefix, "audit-prefix", "", "write an audit record (user, time, pipeline, changed keys) under this Consul prefix for every run that changes something; default with -gitlab: "+DefaultAuditPrefix+", NONE = off")
 	fs.StringVar(&o.auditKeepText, "audit-keep", "", "delete audit records older than this, e.g. 90d or 12h (default: keep all)")
 	fs.StringVar(&o.lockPrefix, "lock-prefix", "", "lock each -prefix in Consul under this prefix: dry runs take a shared read lock, writes an exclusive write lock; default with -gitlab: "+DefaultLockPrefix+", NONE = off")
+	fs.StringVar(&o.reportPath, "report", "", "write a Markdown summary (plan, changed keys, diff) to this file, e.g. for a merge request (interpolated)")
+	fs.BoolVar(&o.mrComment, "mr-comment", false, "post the Markdown summary as a comment on the merge request of the GitLab pipeline (needs GITLAB_TOKEN with api scope); later runs update the same comment")
 	fs.DurationVar(&o.lockTimeout, "lock-timeout", 10*time.Minute, "how long to wait for a Consul lock")
 	fs.IntVar(&o.auditHistory, "audit-history", DefaultAuditHistory, "number of changes kept per key in the audit trail")
 	fs.IntVar(&o.context, "context", diff.DefaultContext, "unchanged lines shown around each change in multi-line values")
@@ -287,6 +292,22 @@ func run(args []string, stdout, stderr io.Writer) int {
 		return 0
 	}
 
+	if o.reportPath != "" || o.mrComment {
+		o.report = newReport(o, bannerRows(vars))
+		defer func() {
+			if o.reportPath != "" {
+				path := vars.Interpolate(o.reportPath)
+				if err := os.WriteFile(path, []byte(o.report.markdown()), 0o644); err != nil {
+					log.Error("writing -report failed", "error", err)
+				} else {
+					log.Info("wrote report", "path", path)
+				}
+			}
+			if o.mrComment {
+				postMRComment(o.report, log)
+			}
+		}()
+	}
 	color := !o.noColor && (cli.ColorEnabled(stdout) || (o.gitlab && os.Getenv("NO_COLOR") == ""))
 	printer := diff.NewPrinter(stdout, color)
 	printer.Context = max(o.context, 0)
@@ -376,41 +397,17 @@ func syncServer(server int, uri string, desired map[string]string, o *options, p
 	}
 	var ops []consul.Op
 	for _, c := range plan {
-		switch c.kind {
-		case kindAdd:
-			p.Added(c.key, c.new)
-		case kindUpdate:
-			p.Changed(c.key, c.old, c.new, fmt.Sprintf("(config changed, ModifyIndex %d)", c.index))
-		case kindUntracked:
-			p.Changed(c.key, c.old, c.new, fmt.Sprintf("(changed, not tracked yet: file change or manual edit, ModifyIndex %d)", c.index))
-		case kindDrift:
-			p.Changed(c.key, c.old, c.new, fmt.Sprintf("(DRIFT: modified outside file2consul, ModifyIndex %d)", c.index))
-		case kindAdopt:
+		if c.kind == kindAdopt {
 			log.Debug("start tracking unchanged key", "key", c.key)
-		case kindDelete:
-			note := "(not in config)"
-			if !current[c.key].Managed() {
-				note = "(not in config, not written by file2consul)"
-			}
-			p.Removed(c.key, c.old, note)
 		}
 		ops = append(ops, consul.Op{Key: c.key, Value: c.new, Index: c.index, Delete: c.kind == kindDelete})
 	}
+	printChanges(p, plan, current)
 	n := countKinds(plan)
-	unchanged := len(desired) - n[kindAdd] - n[kindUpdate] - n[kindDrift] - n[kindUntracked]
-	fmt.Fprintf(stdout, "Plan: %d to add, %d changed in config, %d drifted (manual edit in Consul, will be restored)",
-		n[kindAdd], n[kindUpdate], n[kindDrift])
-	if n[kindUntracked] > 0 {
-		fmt.Fprintf(stdout, ", %d changed but not tracked yet", n[kindUntracked])
+	fmt.Fprintln(stdout, planSummary(n, len(desired), o.prune))
+	if o.report != nil {
+		o.report.addServer(uri, prefix, plan, current, planSummary(n, len(desired), o.prune))
 	}
-	fmt.Fprintf(stdout, ", %d unchanged", unchanged)
-	if n[kindAdopt] > 0 {
-		fmt.Fprintf(stdout, " (%d of which get a tracking fingerprint)", n[kindAdopt])
-	}
-	if o.prune {
-		fmt.Fprintf(stdout, ", %d to delete", n[kindDelete])
-	}
-	fmt.Fprintln(stdout)
 	if n[kindUntracked] > 0 {
 		fmt.Fprintln(stdout, "NOTE: these keys have no file2consul fingerprint yet, so a change in the files cannot be told apart from a manual edit in Consul. "+
 			"After the first run without -dryrun all keys are tracked and manual edits are reported as DRIFT.")
@@ -443,6 +440,13 @@ func syncServer(server int, uri string, desired map[string]string, o *options, p
 	ok := err == nil
 	if res != nil {
 		fmt.Fprintf(stdout, "Wrote %d keys in %d request(s)\n", len(res.Written), res.Requests)
+		if o.report != nil {
+			result := fmt.Sprintf("✅ Wrote %d key(s).", len(res.Written))
+			if len(res.Conflicts) > 0 {
+				result += fmt.Sprintf(" ❌ %d key(s) not written (changed in Consul during the run).", len(res.Conflicts))
+			}
+			o.report.addResult(result)
+		}
 		for _, k := range slices.Sorted(maps.Keys(res.Conflicts)) {
 			log.Error("key not written", "key", k, "reason", res.Conflicts[k])
 			ok = false
@@ -647,4 +651,44 @@ func takeLock(c *consul.Client, o *options, prefix string, log *slog.Logger) (*c
 		log.Debug("Consul lock acquired", "lock", dir, "mode", mode.String(), "waited", time.Since(start).Round(time.Millisecond))
 	}
 	return lock, err
+}
+
+// printChanges prints the diff of every change in the plan.
+func printChanges(p *diff.Printer, plan []change, current map[string]consul.Entry) {
+	for _, c := range plan {
+		switch c.kind {
+		case kindAdd:
+			p.Added(c.key, c.new)
+		case kindUpdate:
+			p.Changed(c.key, c.old, c.new, fmt.Sprintf("(config changed, ModifyIndex %d)", c.index))
+		case kindUntracked:
+			p.Changed(c.key, c.old, c.new, fmt.Sprintf("(changed, not tracked yet: file change or manual edit, ModifyIndex %d)", c.index))
+		case kindDrift:
+			p.Changed(c.key, c.old, c.new, fmt.Sprintf("(DRIFT: modified outside file2consul, ModifyIndex %d)", c.index))
+		case kindDelete:
+			note := "(not in config)"
+			if !current[c.key].Managed() {
+				note = "(not in config, not written by file2consul)"
+			}
+			p.Removed(c.key, c.old, note)
+		}
+	}
+}
+
+// planSummary is the "Plan: ..." line.
+func planSummary(n map[changeKind]int, total int, prune bool) string {
+	unchanged := total - n[kindAdd] - n[kindUpdate] - n[kindDrift] - n[kindUntracked]
+	s := fmt.Sprintf("Plan: %d to add, %d changed in config, %d drifted (manual edit in Consul, will be restored)",
+		n[kindAdd], n[kindUpdate], n[kindDrift])
+	if n[kindUntracked] > 0 {
+		s += fmt.Sprintf(", %d changed but not tracked yet", n[kindUntracked])
+	}
+	s += fmt.Sprintf(", %d unchanged", unchanged)
+	if n[kindAdopt] > 0 {
+		s += fmt.Sprintf(" (%d of which get a tracking fingerprint)", n[kindAdopt])
+	}
+	if prune {
+		s += fmt.Sprintf(", %d to delete", n[kindDelete])
+	}
+	return s
 }
