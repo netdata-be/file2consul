@@ -21,6 +21,7 @@ import (
 	"github.com/netdata-be/file2consul/internal/config"
 	"github.com/netdata-be/file2consul/internal/consul"
 	"github.com/netdata-be/file2consul/internal/diff"
+	"github.com/netdata-be/file2consul/internal/values"
 )
 
 const usageHeader = `Usage: file2consul -in=<paths> [flags]
@@ -251,7 +252,7 @@ func run(args []string, stdout, stderr io.Writer) int {
 		desired = config.SelfInterpolate(desired, vars)
 	}
 	if !checkInput(desired, loader.Origins, o.strict, log) {
-		log.Error("input check failed (-strict); nothing written to Consul")
+		log.Error("input check failed; nothing written to Consul")
 		return 1
 	}
 	log.Debug("input loaded", "keys", len(desired), "duration", time.Since(start).Round(time.Microsecond))
@@ -521,7 +522,11 @@ func printAuditValue(stdout io.Writer, gl *cli.GitLab, section string, e keyInde
 	case e.Value == nil:
 		return
 	}
-	lines := strings.Split(strings.ReplaceAll(*e.Value, "\r\n", "\n"), "\n")
+	text, shown := values.Describe(*e.Value)
+	if shown != "" {
+		label += " (" + shown + ")"
+	}
+	lines := strings.Split(strings.ReplaceAll(text, "\r\n", "\n"), "\n")
 	if len(lines) == 1 {
 		fmt.Fprintf(stdout, "      %s: %s\n", label, lines[0])
 		return
@@ -567,9 +572,22 @@ func checkInput(desired map[string]string, origins map[string]config.Origin, str
 			log.Warn(msg, args...)
 		}
 	}
+	now := time.Now()
 	for _, k := range slices.Sorted(maps.Keys(desired)) {
+		at := origins[k].String()
 		if names := append(config.Leftovers(k), config.Leftovers(desired[k])...); len(names) > 0 {
-			report("unresolved placeholder", "key", k, "placeholders", strings.Join(names, ","), "defined_at", origins[k].String())
+			report("unresolved placeholder", "key", k, "placeholders", strings.Join(names, ","), "defined_at", at)
+		}
+		kind := values.Detect(k, desired[k], origins[k].Include)
+		for _, p := range values.Validate(kind, desired[k], now) {
+			if p.Error {
+				// Detection only returns a type on strong signals, so an
+				// invalid value is always an error.
+				log.Error("invalid value", "key", k, "type", string(kind), "problem", p.Msg, "defined_at", at)
+				ok = false
+			} else {
+				report("value warning", "key", k, "type", string(kind), "problem", p.Msg, "defined_at", at)
+			}
 		}
 	}
 	return ok

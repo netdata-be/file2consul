@@ -288,3 +288,29 @@ func TestUnresolvedPlaceholders(t *testing.T) {
 		t.Fatalf("strict: code=%d stdout=%q stderr=%q", code, stdout, stderr)
 	}
 }
+
+func TestValueValidation(t *testing.T) {
+	dir := t.TempDir()
+	write := func(name, content string) string {
+		p := filepath.Join(dir, name)
+		if err := os.WriteFile(p, []byte(content), 0o644); err != nil {
+			t.Fatal(err)
+		}
+		return p
+	}
+	write("bad.json", `{"a": 1,}`)
+	write("bad.yaml", "a: 1\n\tb: 2\n")
+	// Certain type (include extension): always an error.
+	in := write("a.txt", "app/conf=@bad.json\napp/other=@bad.yaml\n")
+	code, _, stderr := runCmd(t, "-in="+in, "-uri=NONE")
+	if code != 1 || !strings.Contains(stderr, `msg="invalid value" key=app/conf type=json`) ||
+		!strings.Contains(stderr, "key=app/other type=yaml") || !strings.Contains(stderr, "a.txt:1 (@") {
+		t.Fatalf("certain: code=%d stderr=%q", code, stderr)
+	}
+	// JSON inside a single value is recognised from its content.
+	in = write("b.txt", "app/conf={\"name\": \"x\",}\napp/tmpl={not json}\n")
+	code, _, stderr = runCmd(t, "-in="+in, "-uri=NONE")
+	if code != 1 || !strings.Contains(stderr, `msg="invalid value" key=app/conf type=json`) || strings.Contains(stderr, "app/tmpl") {
+		t.Fatalf("inline json: code=%d stderr=%q", code, stderr)
+	}
+}

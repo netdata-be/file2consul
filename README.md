@@ -71,6 +71,20 @@ The Consul token is read from `CONSUL_HTTP_TOKEN`.
 
 **Unresolved placeholders.** After interpolation, any `{name}` left in a key or value (a typo such as `{pth}`, or a missing `-var`) is reported with the file and line it comes from. Other syntaxes are ignored: `${name}`, `#{name}`, `%{name}`, `{{ … }}` templates and JSON. It is a warning; with `-strict` the run stops.
 
+**Value validation.** The type of each value is recognised from its content (so also JSON or YAML inside a single value) or from the extension of the key or `@include` file. A type is only assumed on strong signals, so ordinary text is never reported:
+
+| Type | Recognised by | Check |
+|---|---|---|
+| JSON | `{…}`/`[…]` that parses, or has JSON structure (`"key":`); `.json` | must parse |
+| YAML | `---`, or several lines that mostly look like `key: value` / `- item`; `.yaml`, `.yml` | must parse (all documents) |
+| XML | `<?xml`, or `<…>` that is well-formed; `.xml` | well-formed, one root element |
+| PEM | `-----BEGIN …`; `.pem`, `.crt`, `.cer`, `.key` | every certificate must parse; expired or expiring within 30 days is a warning |
+| Base64 | `.b64`, `.base64` only (almost any word is valid base64) | must decode |
+
+An invalid value is an error: the run stops before anything is written. `{env}`-style text, nginx configs, `a=b` lines and HTML (`<br>`) stay plain text.
+
+**Readable diffs.** Certificates are shown as a summary (subject, issuer, serial, validity, SANs, key type, SHA-256 fingerprint), so a renewal shows only the new serial, expiry date and fingerprint. Private keys are shown only by type and fingerprint, never their content. Base64 values that decode to text (or to a certificate) are shown decoded. The header says so, e.g. `(shown as certificate summary)`; Consul always gets the value unchanged. The audit trail uses the same rendering.
+
 **Input errors stop the run.** A missing input path, an unreadable file or a missing `@include` file is reported and nothing is written to Consul. Lines without `=` are ignored with one warning per file.
 
 **Output.** The diff and the plan summary go to stdout; log messages (`level=INFO ...`) go to stderr.

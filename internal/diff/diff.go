@@ -1,11 +1,14 @@
 package diff
 
 import (
+	"cmp"
 	"fmt"
 	"io"
 	"strings"
 	"unicode"
 	"unicode/utf8"
+
+	"github.com/netdata-be/file2consul/internal/values"
 )
 
 const (
@@ -43,7 +46,8 @@ const maxPrunedLines = 50
 // Removed prints a key that will be deleted from Consul, with a PRUNE
 // label (red background) and its current content.
 func (d *Printer) Removed(key string, val string, note string) {
-	fmt.Fprintln(d.Out, d.hl(colRedHL, "[", "]", " PRUNE ")+" "+d.c(colRed, key)+"  "+note)
+	val, label := values.Describe(val)
+	fmt.Fprintln(d.Out, d.hl(colRedHL, "[", "]", " PRUNE ")+" "+d.c(colRed, key)+"  "+note+shownAs(label))
 	lines := splitLines(val)
 	if val == "" {
 		lines = nil
@@ -87,7 +91,8 @@ func (d *Printer) c(col string, s string) string {
 
 // Added prints a key that does not exist yet in Consul.
 func (d *Printer) Added(key string, val string) {
-	fmt.Fprintln(d.Out, d.c(colGreen, "+ "+key))
+	val, label := values.Describe(val)
+	fmt.Fprintln(d.Out, d.c(colGreen, "+ "+key)+shownAs(label))
 	for _, l := range splitLines(val) {
 		fmt.Fprintln(d.Out, d.c(colGreen, "    + "+l))
 	}
@@ -103,8 +108,13 @@ type renderedLine struct {
 // removed line that resembles an added line is then diffed word by word
 // and only the differing words are highlighted. Long unchanged stretches
 // are folded so a small change in a big file stays readable.
+//
+// Certificates and base64 text are diffed in their readable form (see
+// values.Describe), so e.g. only the changed expiry date shows up.
 func (d *Printer) Changed(key string, oldVal string, newVal string, note string) {
-	fmt.Fprintln(d.Out, d.c(colCyan, "~ "+key)+"  "+note)
+	oldVal, oldLabel := values.Describe(oldVal)
+	newVal, newLabel := values.Describe(newVal)
+	fmt.Fprintln(d.Out, d.c(colCyan, "~ "+key)+"  "+note+shownAs(cmp.Or(newLabel, oldLabel)))
 	ops := diffLines(splitLines(oldVal), splitLines(newVal))
 
 	var out []renderedLine
@@ -439,4 +449,13 @@ func unchangedText(n int) string {
 		return "1 unchanged context line"
 	}
 	return fmt.Sprintf("%d unchanged context lines", n)
+}
+
+// shownAs returns the note added to a key header when its value is shown
+// in a readable form instead of as is.
+func shownAs(label string) string {
+	if label == "" {
+		return ""
+	}
+	return "  (shown as " + label + ")"
 }
