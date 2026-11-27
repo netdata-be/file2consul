@@ -101,7 +101,7 @@ func run(args []string, stderr io.Writer) int {
 	if err != nil {
 		return 2
 	}
-	log := cli.NewLogger(stderr, o.verbose)
+	log := cli.NewLogger(stderr, o.verbose, cli.ColorEnabled(stderr))
 
 	tree, err := consul.NewClient(o.uri, o.dc).GetTree(o.prefix)
 	if err != nil {

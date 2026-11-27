@@ -94,13 +94,13 @@ The Consul token is read from `CONSUL_HTTP_TOKEN`.
 
 An invalid value is an error: the run stops before anything is written. 
 
-**Checks by key name** (warnings; errors with `-strict`): the last word of a key name says what its value should be. Plural names (`…_cidrs`, `…_hosts`) accept a comma, space or newline separated list; values with templates or placeholders are skipped.
+**Checks by key name** (warnings; errors with `-strict`): the last word of a key name says what its value should be. A JSON array (`["10.0.0.1", "10.0.0.2"]`) is checked item by item and a JSON string (`"…"`) is unquoted first; plural names (`…_cidrs`, `…_hosts`) also accept a comma, space or newline separated list. Empty values and values with templates or placeholders are skipped.
 
 | Key name ends in | Value must be |
 |---|---|
 | `url`, `uri`, `endpoint`, `href` | a URL with a scheme and host (`https://…`, `postgres://…`, `jdbc:…`) |
 | `host`, `hostname`, `fqdn` | a host name or IP, optionally with `:port` |
-| `addr`, `address`, `hostport` | `host:port` or `:port` (or a unix socket) |
+| `addr`, `address`, `hostport` | a host, `host:port`, `:port`, `host:port/path` (e.g. a registry), a URL or a unix socket |
 | `port` | a number from 1 to 65535 |
 | `cidr`, `subnet` | a network like `10.0.0.0/16` (host bits set is reported) |
 | `ip` | an IPv4 or IPv6 address |
@@ -146,7 +146,7 @@ The Vault role (`auth/jwt/role/file2consul`) should bind the project and branch 
 
 **Input errors stop the run.** A missing input path, an unreadable file or a missing `@include` file is reported and nothing is written to Consul. Lines without `=` are ignored with one warning per file.
 
-**Output.** The diff and the plan summary go to stdout; log messages (`level=INFO ...`) go to stderr.
+**Output.** The diff and the plan summary go to stdout; log messages (`level=INFO ...`) go to stderr. On a terminal and with `-gitlab`, log lines are coloured by level: `ERROR` red, `WARN` yellow, `DEBUG` dimmed (`-nocolor` or `NO_COLOR` turn this off).
 
 Upgrading from older versions: unknown flags are now an error instead of being silently used as variables, so pass custom variables as `-var name=value`. Running without arguments prints the help and does nothing.
 

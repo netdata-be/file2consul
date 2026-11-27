@@ -1,6 +1,7 @@
 package values
 
 import (
+	"encoding/json"
 	"fmt"
 	"net"
 	"net/url"
@@ -88,13 +89,12 @@ func expectedNetKind(key string) (netKind, bool, bool) {
 // with templates or placeholders are not checked.
 func CheckByKeyName(key, value string) []Problem {
 	kind, list, ok := expectedNetKind(key)
-	v := strings.TrimSpace(value)
-	if !ok || v == "" || strings.ContainsAny(v, "{}$%") {
+	if !ok {
 		return nil
 	}
-	items := []string{v}
-	if list {
-		items = strings.FieldsFunc(v, func(r rune) bool { return r == ',' || unicode.IsSpace(r) })
+	items := netItems(value, list)
+	if len(items) == 0 {
+		return nil
 	}
 	var problems []Problem
 	for _, item := range items {
@@ -103,6 +103,42 @@ func CheckByKeyName(key, value string) []Problem {
 		}
 	}
 	return problems
+}
+
+// netItems returns the values to check: a JSON array of strings is read
+// as a list, a JSON string ("…") is unquoted, plural names may hold a
+// comma/space separated list. Empty values and values with templates or
+// placeholders are not checked.
+func netItems(value string, list bool) []string {
+	v := strings.TrimSpace(value)
+	var items []string
+	var arr []any
+	var str string
+	switch {
+	case strings.HasPrefix(v, "[") && strings.HasSuffix(v, "]"):
+		// A JSON array: check its elements. If it is not valid JSON,
+		// the JSON validation already reports that; splitting it on
+		// commas would only add confusing warnings.
+		if json.Unmarshal([]byte(v), &arr) != nil {
+			return nil
+		}
+		for _, a := range arr {
+			items = append(items, strings.TrimSpace(fmt.Sprint(a)))
+		}
+	case strings.HasPrefix(v, `"`) && json.Unmarshal([]byte(v), &str) == nil:
+		items = []string{strings.TrimSpace(str)}
+	case list:
+		items = strings.FieldsFunc(v, func(r rune) bool { return r == ',' || unicode.IsSpace(r) })
+	default:
+		items = []string{v}
+	}
+	var out []string
+	for _, it := range items {
+		if it != "" && !strings.ContainsAny(it, "{}$%") {
+			out = append(out, it)
+		}
+	}
+	return out
 }
 
 var hostnameRe = regexp.MustCompile(`^(?i)[a-z0-9_]([a-z0-9_-]{0,61}[a-z0-9_])?(\.[a-z0-9_]([a-z0-9_-]{0,61}[a-z0-9_])?)*\.?$`)
@@ -150,12 +186,18 @@ func checkNet(kind netKind, v string) string {
 		}
 		return checkHost(v)
 	case netAddr:
-		if strings.HasPrefix(v, "unix:") || strings.HasPrefix(v, "/") {
-			return "" // unix socket
+		// An address may be a host, host:port, host:port/path (e.g. a
+		// registry), a URL or a unix socket.
+		switch {
+		case strings.HasPrefix(v, "unix:") || strings.HasPrefix(v, "/"):
+			return ""
+		case strings.Contains(v, "://"):
+			return checkNet(netURL, v)
 		}
-		h, p, err := net.SplitHostPort(v)
+		hostport, _, _ := strings.Cut(v, "/")
+		h, p, err := net.SplitHostPort(hostport)
 		if err != nil {
-			return "expected host:port"
+			return checkHost(hostport)
 		}
 		if h != "" {
 			if msg := checkHost(h); msg != "" {

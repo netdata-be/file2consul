@@ -17,7 +17,7 @@ func TestNormalizeArgs(t *testing.T) {
 
 func TestNewLoggerLevelsAndNoTime(t *testing.T) {
 	var buf bytes.Buffer
-	log := NewLogger(&buf, false)
+	log := NewLogger(&buf, false, false)
 	log.Debug("hidden")
 	log.Info("shown", "k", 1)
 	out := buf.String()
@@ -25,8 +25,24 @@ func TestNewLoggerLevelsAndNoTime(t *testing.T) {
 		t.Fatalf("got %q", out)
 	}
 	buf.Reset()
-	NewLogger(&buf, true).Debug("dbg")
+	NewLogger(&buf, true, false).Debug("dbg")
 	if !strings.Contains(buf.String(), "dbg") {
 		t.Fatalf("verbose should log debug: %q", buf.String())
+	}
+}
+
+func TestColorLog(t *testing.T) {
+	var buf bytes.Buffer
+	log := NewLogger(&buf, true, true)
+	log.Error("bad")
+	log.Warn("careful")
+	log.Info("fine")
+	log.Debug("detail")
+	want := "\x1b[1;31mlevel=ERROR msg=bad\x1b[0m\n" +
+		"\x1b[33mlevel=WARN msg=careful\x1b[0m\n" +
+		"level=INFO msg=fine\n" +
+		"\x1b[2mlevel=DEBUG msg=detail\x1b[0m\n"
+	if buf.String() != want {
+		t.Fatalf("got %q\nwant %q", buf.String(), want)
 	}
 }

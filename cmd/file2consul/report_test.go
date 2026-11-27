@@ -107,7 +107,7 @@ func TestPostMRCommentCreatesThenUpdates(t *testing.T) {
 	t.Setenv("CI_PROJECT_ID", "42")
 	t.Setenv("CI_MERGE_REQUEST_IID", "7")
 	t.Setenv("GITLAB_TOKEN", "secret")
-	log := cli.NewLogger(io.Discard, false)
+	log := cli.NewLogger(io.Discard, false, false)
 
 	postMRComment(sampleReport(), log)
 	postMRComment(sampleReport(), log) // second pipeline: update, not a new comment
@@ -124,5 +124,5 @@ func TestPostMRCommentCreatesThenUpdates(t *testing.T) {
 
 func TestPostMRCommentOutsideMergeRequest(t *testing.T) {
 	os.Unsetenv("CI_MERGE_REQUEST_IID")
-	postMRComment(sampleReport(), cli.NewLogger(io.Discard, false)) // must not panic or call anything
+	postMRComment(sampleReport(), cli.NewLogger(io.Discard, false, false)) // must not panic or call anything
 }

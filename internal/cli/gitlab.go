@@ -42,10 +42,13 @@ func (g *GitLab) End(name string) {
 // NewSplitLogger logs warnings and errors to important and everything
 // below Warn (Info, and Debug when verbose) to details, so the details can
 // be shown in a collapsed section.
-func NewSplitLogger(important io.Writer, details io.Writer, verbose bool) *slog.Logger {
+func NewSplitLogger(important io.Writer, details io.Writer, verbose, color bool) *slog.Logger {
 	level := slog.LevelInfo
 	if verbose {
 		level = slog.LevelDebug
+	}
+	if color {
+		important, details = ColorLog(important), ColorLog(details)
 	}
 	opts := func(l slog.Level) *slog.HandlerOptions {
 		return &slog.HandlerOptions{Level: l, ReplaceAttr: dropTime}

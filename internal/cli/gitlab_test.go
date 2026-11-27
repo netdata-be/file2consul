@@ -21,7 +21,7 @@ func TestGitLabSections(t *testing.T) {
 
 func TestSplitLogger(t *testing.T) {
 	var hi, lo bytes.Buffer
-	log := NewSplitLogger(&hi, &lo, false).With("consul", "x")
+	log := NewSplitLogger(&hi, &lo, false, false).With("consul", "x")
 	log.Debug("dbg")
 	log.Info("info")
 	log.Warn("warn")
@@ -33,7 +33,7 @@ func TestSplitLogger(t *testing.T) {
 		t.Errorf("important = %q", hi.String())
 	}
 	lo.Reset()
-	NewSplitLogger(&hi, &lo, true).Debug("dbg")
+	NewSplitLogger(&hi, &lo, true, false).Debug("dbg")
 	if !strings.Contains(lo.String(), "dbg") {
 		t.Errorf("verbose details = %q", lo.String())
 	}

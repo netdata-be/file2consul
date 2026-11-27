@@ -98,7 +98,22 @@ func TestCheckByKeyName(t *testing.T) {
 		{"app/db_host", "not a host", true},
 		{"app/listen_addr", ":8080", false},
 		{"app/listen_addr", "[::1]:8080", false},
-		{"app/listenAddr", "0.0.0.0", true},
+		{"app/listenAddr", "0.0.0.0:99999", true},
+		// Real-world values that must not warn.
+		{"app/consul/address", "consul.service.uat.consul", false},
+		{"app/vault/address", "active.vault.service.uat.consul", false},
+		{"app/registry/address", "registry.example.com:5000/team-uat", false},
+		{"app/nomad/address", "https://nomad.example.com:4646", false},
+		{"app/ingress/trusted_ips", `["10.67.0.205", "10.67.0.206"]`, false},
+		{"app/nomad/extra_url_endpoints", `["https://n1.example.com:4646", "https://n2.example.com:4646"]`, false},
+		{"app/loki/alertmanager_url", `""`, false},
+		{"app/alertmanager-url", `"http://am.service.consul:9093"`, false},
+		// ... but still catch real mistakes in those forms.
+		{"app/ingress/trusted_ips", `["10.67.0.205", "10.67.0.999"]`, true},
+		{"app/alertmanager-url", `"am.service.consul:9093"`, true},
+		{"app/registry/address", "registry.example.com:http/x", true},
+		{"app/ingress/trusted_ips", `["10.67.0.205", "10.67.0.206",]`, false}, // invalid JSON: reported by the JSON check only
+		{"app/backend_ports", `[8080, 8443, 70000]`, true},
 		{"app/http_port", "8080", false},
 		{"app/http_port", "80800", true},
 		{"app/port", "http", true},

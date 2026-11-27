@@ -231,6 +231,8 @@ func run(args []string, stdout, stderr io.Writer) int {
 	if err != nil {
 		return 2
 	}
+	// GitLab renders ANSI colours although its log is not a terminal.
+	logColor := !o.noColor && (cli.ColorEnabled(stderr) || (o.gitlab && os.Getenv("NO_COLOR") == ""))
 	var gl *cli.GitLab
 	var log *slog.Logger
 	if o.gitlab {
@@ -239,7 +241,7 @@ func run(args []string, stdout, stderr io.Writer) int {
 		gl = &cli.GitLab{W: stdout}
 		o.gl = gl
 		var details strings.Builder
-		log = cli.NewSplitLogger(stderr, &details, o.verbose)
+		log = cli.NewSplitLogger(stderr, &details, o.verbose, logColor)
 		defer func() {
 			if details.Len() > 0 {
 				gl.Start("file2consul_details", "Details: info/debug log", true)
@@ -248,7 +250,7 @@ func run(args []string, stdout, stderr io.Writer) int {
 			}
 		}()
 	} else {
-		log = cli.NewLogger(stderr, o.verbose)
+		log = cli.NewLogger(stderr, o.verbose, logColor)
 	}
 	if o.cache != "" {
 		log.Warn("-cache is deprecated and ignored; changes are computed against the live Consul state")

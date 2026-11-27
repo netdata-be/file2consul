@@ -34,11 +34,15 @@ func NormalizeArgs(args []string) []string {
 }
 
 // NewLogger returns a text logger on w without timestamps.
-// Level is Debug when verbose, Info otherwise.
-func NewLogger(w io.Writer, verbose bool) *slog.Logger {
+// Level is Debug when verbose, Info otherwise. With color, lines are
+// coloured by level (see ColorLog).
+func NewLogger(w io.Writer, verbose, color bool) *slog.Logger {
 	level := slog.LevelInfo
 	if verbose {
 		level = slog.LevelDebug
+	}
+	if color {
+		w = ColorLog(w)
 	}
 	return slog.New(slog.NewTextHandler(w, &slog.HandlerOptions{
 		Level:       level,
@@ -65,4 +69,28 @@ func ColorEnabled(w io.Writer) bool {
 	}
 	fi, err := f.Stat()
 	return err == nil && fi.Mode()&os.ModeCharDevice != 0
+}
+
+// ColorLog wraps w so every log line is coloured by its level: ERROR bold
+// red, WARN yellow, DEBUG dimmed, INFO unchanged. slog's text handler
+// writes one line per Write call.
+func ColorLog(w io.Writer) io.Writer { return colorWriter{w} }
+
+type colorWriter struct{ w io.Writer }
+
+func (c colorWriter) Write(p []byte) (int, error) {
+	line := string(p)
+	var col string
+	switch {
+	case strings.HasPrefix(line, "level=ERROR"):
+		col = "\x1b[1;31m"
+	case strings.HasPrefix(line, "level=WARN"):
+		col = "\x1b[33m"
+	case strings.HasPrefix(line, "level=DEBUG"):
+		col = "\x1b[2m"
+	default:
+		return c.w.Write(p)
+	}
+	_, err := io.WriteString(c.w, col+strings.TrimSuffix(line, "\n")+"\x1b[0m\n")
+	return len(p), err
 }
