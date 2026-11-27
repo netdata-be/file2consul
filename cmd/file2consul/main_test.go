@@ -209,3 +209,42 @@ func TestVersionFlag(t *testing.T) {
 		t.Fatalf("code=%d stdout=%q", code, stdout)
 	}
 }
+
+func TestBuildPlanUntrackedVsDrift(t *testing.T) {
+	fp := consul.Fingerprint
+	desired := map[string]string{"a": "new-a", "b": "new-b", "c": "c"}
+
+	// First run: nothing has a fingerprint, so differences are untracked.
+	first := map[string]consul.Entry{
+		"a": {Value: "old-a"},
+		"b": {Value: "old-b"},
+		"c": {Value: "c"},
+	}
+	for _, c := range buildPlan(desired, first, "", false) {
+		if c.key != "c" && c.kind != kindUntracked {
+			t.Errorf("first run %s: kind %d, want untracked", c.key, c.kind)
+		}
+	}
+
+	// Tracking established (c has a fingerprint): a key with Flags 0 was
+	// reset by a manual edit (drift); a key with its own fingerprint
+	// changed in the config.
+	later := map[string]consul.Entry{
+		"a": {Value: "manual"},                    // consul kv put resets Flags
+		"b": {Value: "old-b", Flags: fp("old-b")}, // untouched since our write
+		"c": {Value: "c", Flags: fp("c")},
+	}
+	got := map[string]changeKind{}
+	for _, c := range buildPlan(desired, later, "", false) {
+		got[c.key] = c.kind
+	}
+	if got["a"] != kindDrift || got["b"] != kindUpdate {
+		t.Errorf("later run: %v", got)
+	}
+
+	// A fingerprint that does not match the value is always drift.
+	mismatch := map[string]consul.Entry{"a": {Value: "manual", Flags: fp("old-a")}}
+	if plan := buildPlan(map[string]string{"a": "new-a"}, mismatch, "", false); plan[0].kind != kindDrift {
+		t.Errorf("mismatch: %+v", plan)
+	}
+}

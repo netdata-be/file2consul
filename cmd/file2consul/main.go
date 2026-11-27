@@ -276,6 +276,8 @@ func syncServer(uri string, desired map[string]string, o *options, p *diff.Print
 			p.Added(c.key, c.new)
 		case kindUpdate:
 			p.Changed(c.key, c.old, c.new, fmt.Sprintf("(config changed, ModifyIndex %d)", c.index))
+		case kindUntracked:
+			p.Changed(c.key, c.old, c.new, fmt.Sprintf("(changed, not tracked yet: file change or manual edit, ModifyIndex %d)", c.index))
 		case kindDrift:
 			p.Changed(c.key, c.old, c.new, fmt.Sprintf("(DRIFT: modified outside file2consul, ModifyIndex %d)", c.index))
 		case kindAdopt:
@@ -290,16 +292,24 @@ func syncServer(uri string, desired map[string]string, o *options, p *diff.Print
 		ops = append(ops, consul.Op{Key: c.key, Value: c.new, Index: c.index, Delete: c.kind == kindDelete})
 	}
 	n := countKinds(plan)
-	unchanged := len(desired) - n[kindAdd] - n[kindUpdate] - n[kindDrift]
-	fmt.Fprintf(stdout, "Plan: %d to add, %d changed in config, %d drifted (manual edit in Consul, will be restored), %d unchanged",
-		n[kindAdd], n[kindUpdate], n[kindDrift], unchanged)
-	if o.prune {
-		fmt.Fprintf(stdout, ", %d to delete", n[kindDelete])
+	unchanged := len(desired) - n[kindAdd] - n[kindUpdate] - n[kindDrift] - n[kindUntracked]
+	fmt.Fprintf(stdout, "Plan: %d to add, %d changed in config, %d drifted (manual edit in Consul, will be restored)",
+		n[kindAdd], n[kindUpdate], n[kindDrift])
+	if n[kindUntracked] > 0 {
+		fmt.Fprintf(stdout, ", %d changed but not tracked yet", n[kindUntracked])
 	}
+	fmt.Fprintf(stdout, ", %d unchanged", unchanged)
 	if n[kindAdopt] > 0 {
 		fmt.Fprintf(stdout, " (%d of which get a tracking fingerprint)", n[kindAdopt])
 	}
+	if o.prune {
+		fmt.Fprintf(stdout, ", %d to delete", n[kindDelete])
+	}
 	fmt.Fprintln(stdout)
+	if n[kindUntracked] > 0 {
+		fmt.Fprintln(stdout, "NOTE: these keys have no file2consul fingerprint yet, so a change in the files cannot be told apart from a manual edit in Consul. "+
+			"After the first run without -dryrun all keys are tracked and manual edits are reported as DRIFT.")
+	}
 	var pruned []string
 	for _, c := range plan {
 		if c.kind == kindDelete {

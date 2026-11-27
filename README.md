@@ -138,7 +138,9 @@ Each pruned key is shown with a red `PRUNE` label and its current content (up to
 
 Run with `-dryrun` first to review what will be deleted.
 
-Drift detection works because file2consul stores a fingerprint (FNV-64a hash of the value) in the consul `Flags` field of each key it writes. A write made outside file2consul (UI, `consul kv put`, API) resets or mismatches that fingerprint. On the first run with this version, keys with the correct value but no fingerprint are re-written once to start tracking them. Do not use `Flags` for other purposes on keys managed by file2consul.
+Drift detection works because file2consul stores a fingerprint (FNV-64a hash of the value) in the consul `Flags` field of each key it writes. A write made outside file2consul (UI, `consul kv put`, API) resets or mismatches that fingerprint. Do not use `Flags` for other purposes on keys managed by file2consul.
+
+**First run.** Keys written by older versions or by hand have no fingerprint yet, so file2consul cannot tell whether a difference comes from the files or from a manual edit. Such keys are shown as `(changed, not tracked yet)` instead of `DRIFT`. The first run without `-dryrun` writes the fingerprints (also on unchanged keys); from then on a change in the files is shown as `config changed` and a manual edit as `DRIFT`. Either way the value from the files is written.
 
 ### consul2file
 
