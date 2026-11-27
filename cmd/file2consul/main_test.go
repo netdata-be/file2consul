@@ -320,7 +320,7 @@ func TestValueValidation(t *testing.T) {
 }
 
 func TestKeyNameChecksAreWarnings(t *testing.T) {
-	in := writeInput(t, "app/db_url=db.example.com:5432\napp/http_port=8080\n")
+	in := writeInput(t, "app/db_url=db.example.com:99999\napp/http_port=8080\n")
 	code, _, stderr := runCmd(t, "-in="+in, "-uri=NONE")
 	if code != 0 || !strings.Contains(stderr, `level=WARN msg="value does not match its key name" key=app/db_url`) || strings.Contains(stderr, "http_port") {
 		t.Fatalf("code=%d stderr=%q", code, stderr)

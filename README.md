@@ -100,7 +100,7 @@ An invalid value is an error: the run stops before anything is written.
 
 | Key name ends in | Value must be |
 |---|---|
-| `url`, `uri`, `endpoint`, `href` | a URL with a scheme and host (`https://…`, `postgres://…`, `jdbc:…`) |
+| `url`, `uri`, `endpoint`, `href` | a URL (`https://…`, `postgres://…`, `jdbc:…`, `mailto:…`), an absolute path (`/protocol/openid-connect/auth`) or `host[:port][/path]` without a scheme (`localhost:4317`) |
 | `host`, `hostname`, `fqdn` | a host name or IP, optionally with `:port` |
 | `addr`, `address`, `hostport` | a host, `host:port`, `:port`, `host:port/path` (e.g. a registry), a URL or a unix socket |
 | `port` | a number from 1 to 65535 |

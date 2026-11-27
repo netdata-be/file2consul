@@ -89,7 +89,7 @@ func TestCheckByKeyName(t *testing.T) {
 		warn       bool
 	}{
 		{"app/db_url", "postgres://db.example.com:5432/app", false},
-		{"app/db_url", "db.example.com:5432", true}, // no scheme
+		{"app/db_url", "db.example.com:5432", false}, // host:port without scheme is accepted
 		{"app/apiEndpoint", "https://api.example.com/v1", false},
 		{"app/callback-uri", "https://x.example.com:99999/cb", true},
 		{"app/jdbc_url", "jdbc:postgresql://db:5432/app", false},
@@ -110,8 +110,23 @@ func TestCheckByKeyName(t *testing.T) {
 		{"app/alertmanager-url", `"http://am.service.consul:9093"`, false},
 		// ... but still catch real mistakes in those forms.
 		{"app/ingress/trusted_ips", `["10.67.0.205", "10.67.0.999"]`, true},
-		{"app/alertmanager-url", `"am.service.consul:9093"`, true},
+		{"app/alertmanager-url", `"am.service.consul:9093"`, false},
 		{"app/registry/address", "registry.example.com:http/x", true},
+		// Endpoint/URL forms seen in real configuration.
+		{"app/s3/endpoint", "storage.example.com", false},
+		{"app/service/otlp_endpoint", "localhost", false},
+		{"app/service/otlp_endpoint", "localhost:4317", false},
+		{"app/service/otlp_endpoint", "alloy-otel-http.service.consul:80/v1/traces", false},
+		{"app/openid/authorization_endpoint", "/protocol/openid-connect/auth", false},
+		{"app/openid/jwks_uri", "/protocol/openid-connect/certs", false},
+		{"app/prometheus/remote_read_url", "adapter-uat.service.uat.consul", false},
+		{"app/contact_uri", "mailto:ops@example.com", false},
+		// ... still caught:
+		{"app/service/otlp_endpoint", "localhost:99999", true},
+		{"app/service/otlp_endpoint", "https://", true},
+		{"app/service/otlp_endpoint", "https://host:http/x", true},
+		{"app/s3/endpoint", "not a url", true},
+		{"app/s3/endpoint", "bad_host!.example.com", true},
 		// #directives for other tools are not checked.
 		{"app/dams-storage/service/endpoints", "#includeConsulKey customers/acme/iot/config/uat foo", false},
 		{"app/db_url", "#vaultSecret secrets/app/db", false},

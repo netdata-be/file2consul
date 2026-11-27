@@ -172,19 +172,43 @@ func checkPort(p string) string {
 func checkNet(kind netKind, v string) string {
 	switch kind {
 	case netURL:
-		u, err := url.Parse(v)
-		switch {
-		case err != nil:
-			return err.Error()
-		case u.Scheme == "",
-			// "host:5432" parses as scheme "host" with opaque "5432".
-			strings.Contains(u.Scheme, "."), u.Opaque != "" && checkPort(u.Opaque) == "":
-			return "no scheme (e.g. https://)"
-		case u.Host == "" && u.Opaque == "" && u.Scheme != "file" && u.Scheme != "unix":
-			return "no host"
-		case u.Port() != "":
-			return checkPort(u.Port())
+		// Accepted: a full URL (scheme://host...), a URL with an opaque
+		// part (jdbc:..., mailto:...), an absolute path (/protocol/...,
+		// common in OpenID configuration) or host[:port][/path] without a
+		// scheme (localhost, host:4317, host:80/v1/traces).
+		if strings.ContainsAny(v, " \t") {
+			return "contains spaces"
 		}
+		if strings.HasPrefix(v, "/") {
+			if _, err := url.Parse(v); err != nil {
+				return err.Error()
+			}
+			return ""
+		}
+		if strings.Contains(v, "://") {
+			u, err := url.Parse(v)
+			switch {
+			case err != nil:
+				return err.Error()
+			case u.Opaque != "":
+				return "" // e.g. jdbc:postgresql://db:5432/app
+			case u.Host == "" && u.Scheme != "file" && u.Scheme != "unix":
+				return "no host"
+			case u.Port() != "":
+				return checkPort(u.Port())
+			}
+			if h := u.Hostname(); h != "" {
+				return checkHost(h)
+			}
+			return ""
+		}
+		// scheme:opaque such as mailto:ops@example.com; "host:4317" (digits
+		// after the colon) is host:port, not a scheme.
+		if u, err := url.Parse(v); err == nil && u.Opaque != "" && !strings.Contains(u.Scheme, ".") &&
+			!(u.Opaque[0] >= '0' && u.Opaque[0] <= '9') {
+			return ""
+		}
+		return checkNet(netAddr, v)
 	case netHost:
 		if h, p, err := net.SplitHostPort(v); err == nil {
 			if msg := checkHost(h); msg != "" {
