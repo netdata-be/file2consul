@@ -187,15 +187,17 @@ func (c *Client) GetTree(prefix string) (map[string]Entry, error) {
 // Op is one desired write. Index is the ModifyIndex the key had
 // when we read it (0 = key must not exist yet). It is used as a
 // check-and-set guard so concurrent changes are never silently overwritten.
+// With Delete set the key is removed (only if its ModifyIndex still matches).
 type Op struct {
-	Key   string
-	Value string
-	Index uint64
+	Key    string
+	Value  string
+	Index  uint64
+	Delete bool
 }
 
 // Result summarises the outcome of WriteCAS.
 type Result struct {
-	Written   []string          // keys successfully written
+	Written   []string          // keys successfully written or deleted
 	Conflicts map[string]string // key -> reason (CAS mismatch, ...)
 	Requests  int               // number of HTTP requests sent
 }
@@ -222,6 +224,10 @@ type txnResponse struct {
 const conflictHint = " (changed in Consul while running; re-run to apply)"
 
 func encodeOp(op Op) []byte {
+	if op.Delete {
+		b, _ := json.Marshal(txnOp{KV: txnKV{Verb: "delete-cas", Key: op.Key, Index: op.Index}})
+		return b
+	}
 	b, _ := json.Marshal(txnOp{KV: txnKV{
 		Verb:  "cas",
 		Key:   op.Key,

@@ -34,11 +34,39 @@ func NewPrinter(w io.Writer, color bool) *Printer {
 	return &Printer{Out: w, Color: color, Context: diffContext}
 }
 
-// Removed prints a key that will be deleted from Consul.
+// maxPrunedLines caps how much of a pruned value is shown.
+const maxPrunedLines = 50
+
+// Removed prints a key that will be deleted from Consul, with a PRUNE
+// label (red background) and its current content.
 func (d *Printer) Removed(key string, val string, note string) {
-	fmt.Fprintln(d.Out, d.c(colRed, "- "+key)+"  "+note)
-	for _, l := range splitLines(val) {
+	fmt.Fprintln(d.Out, d.hl(colRedHL, "[", "]", " PRUNE ")+" "+d.c(colRed, key)+"  "+note)
+	lines := splitLines(val)
+	if val == "" {
+		lines = nil
+		fmt.Fprintln(d.Out, d.c(colDim, "      (empty value)"))
+	}
+	for i, l := range lines {
+		if i == maxPrunedLines {
+			fmt.Fprintln(d.Out, d.c(colDim, fmt.Sprintf("      ... %d more line(s) ...", len(lines)-i)))
+			break
+		}
 		fmt.Fprintln(d.Out, d.c(colRed, "    - "+l))
+	}
+}
+
+// PruneSummary prints the list of keys that will be deleted.
+func (d *Printer) PruneSummary(keys []string, dryRun bool) {
+	if len(keys) == 0 {
+		return
+	}
+	verb := "will be deleted"
+	if dryRun {
+		verb = "would be deleted (dry run)"
+	}
+	fmt.Fprintln(d.Out, d.hl(colRedHL, "[", "]", fmt.Sprintf(" PRUNE: %d key(s) %s ", len(keys), verb)))
+	for _, k := range keys {
+		fmt.Fprintln(d.Out, d.c(colRed, "  - "+k))
 	}
 }
 

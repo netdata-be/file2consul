@@ -46,7 +46,8 @@ Flag names are case-insensitive (`-ENV` and `-env` both work). Run `file2consul 
 | `-env`, `-company`, `-appname` | Values for `{env}`, `{company}`, `{appname}`. |
 | `-var name=value` | Any other interpolation variable; repeatable. |
 | `-dryrun` | Show the diff but write nothing. |
-| `-prefix` | Key prefix read from Consul to compare against. Default: longest common folder of all keys. |
+| `-prune` | Delete keys under `-prefix` that are not in the config. Requires `-prefix` to be a folder ending in `/`. See [Pruning](#pruning). |
+| `-prefix` | Key prefix read from Consul to compare against. Default: longest common folder of all keys. When set, every key in the config must start with it. |
 | `-selfinterpolate` | Also use the loaded properties as variables (after inheritance). Command-line variables take precedence. |
 | `-savereadable=file` | Also write the resulting keys/values, sorted by key, to this file (the name is interpolated). |
 | `-dc` | Consul datacenter. |
@@ -96,6 +97,28 @@ No local cache file is used. For every server in `-URI`:
    * for large values (e.g. `@file` includes) only 3 lines of context around each change are shown
 3. **Bulk write**: only changed keys are sent through the transaction API (`PUT /v1/txn`), as many per request as Consul allows: 128 operations and 512 KiB (`txn_max_req_len`) by default. When a server answers 413 with a lower limit (older Consul allows 64 operations), that limit is used and the batch is split again. A value too large for a transaction is written with a single check-and-set `PUT /v1/kv/<key>`. Every write is a check-and-set on the `ModifyIndex` that was read, so a key changed by someone else during the run is not overwritten but reported as a conflict (exit code 1; re-run to apply).
 4. **Connection re-use**: one keep-alive HTTP client (HTTP/2 when the server offers it) is shared by all requests, so the TLS handshake happens once per server. The run ends with a log line `msg=done http_requests=N connections=M`.
+
+### Pruning
+
+Without `-prune`, keys in Consul that are not in the config are left alone; their number is logged (`keys in Consul not in the config`). With `-prune -prefix=PROD/` they are deleted:
+
+```
+[ PRUNE ] PROD/old-setting  (not in config, not written by file2consul)
+    - line one
+    - line two
+Plan: 0 to add, 0 changed in config, 0 drifted (...), 7 unchanged, 1 to delete
+[ PRUNE: 1 key(s) would be deleted (dry run) ]
+  - PROD/old-setting
+```
+
+Each pruned key is shown with a red `PRUNE` label and its current content (up to 50 lines), followed by a summary list. Safety rules:
+
+* `-prefix` is required and must be a folder ending in `/`. Consul prefixes are plain string prefixes, so `PROD` would also match `PRODUCTION/...`.
+* Every key in the config must be under `-prefix`, otherwise the run stops.
+* Folder entries (keys ending in `/`) are never deleted.
+* Deletes are check-and-set on the `ModifyIndex` that was read, so a key changed during the run is not deleted.
+
+Run with `-dryrun` first to review what will be deleted.
 
 Drift detection works because file2consul stores a fingerprint (FNV-64a hash of the value) in the consul `Flags` field of each key it writes. A write made outside file2consul (UI, `consul kv put`, API) resets or mismatches that fingerprint. On the first run with this version, keys with the correct value but no fingerprint are re-written once to start tracking them. Do not use `Flags` for other purposes on keys managed by file2consul.
 

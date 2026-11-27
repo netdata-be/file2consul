@@ -112,7 +112,7 @@ func TestBuildPlan(t *testing.T) {
 		"untracked": {Value: "5", Flags: 0, ModifyIndex: 13},
 		"extra":     managed("x", 14),
 	}
-	plan := buildPlan(desired, current)
+	plan := buildPlan(desired, current, false)
 	got := map[string]change{}
 	for _, c := range plan {
 		got[c.key] = c
@@ -135,5 +135,43 @@ func TestBuildPlan(t *testing.T) {
 		if plan[i-1].key > plan[i].key {
 			t.Errorf("plan not sorted: %v", plan)
 		}
+	}
+}
+
+func TestBuildPlanPrune(t *testing.T) {
+	desired := map[string]string{"app/a": "1"}
+	current := map[string]consul.Entry{
+		"app/a":       {Value: "1", Flags: consul.Fingerprint("1"), ModifyIndex: 1},
+		"app/old":     {Value: "x", ModifyIndex: 7},
+		"app/folder/": {Value: "", ModifyIndex: 8},
+	}
+	if plan := buildPlan(desired, current, false); len(plan) != 0 {
+		t.Fatalf("without prune: %+v", plan)
+	}
+	plan := buildPlan(desired, current, true)
+	if len(plan) != 1 || plan[0] != (change{kind: kindDelete, key: "app/old", old: "x", index: 7}) {
+		t.Fatalf("with prune: %+v", plan)
+	}
+}
+
+func TestPruneRequiresPrefix(t *testing.T) {
+	in := writeInput(t, "app/k=v")
+	for _, args := range [][]string{
+		{"-in=" + in, "-uri=NONE", "-prune"},
+		{"-in=" + in, "-uri=NONE", "-prune", "-prefix=/"},
+		{"-in=" + in, "-uri=NONE", "-prune", "-prefix=app"},
+	} {
+		code, _, stderr := runCmd(t, args...)
+		if code != 2 || !strings.Contains(stderr, "-prune requires") {
+			t.Errorf("%v: code=%d stderr=%q", args, code, stderr)
+		}
+	}
+}
+
+func TestKeysOutsidePrefixRejected(t *testing.T) {
+	in := writeInput(t, "app/k=v\nother/k=v")
+	code, _, stderr := runCmd(t, "-in="+in, "-uri=NONE", "-prefix=app/")
+	if code != 1 || !strings.Contains(stderr, "keys outside -prefix") {
+		t.Fatalf("code=%d stderr=%q", code, stderr)
 	}
 }

@@ -3,6 +3,7 @@ package main
 import (
 	"maps"
 	"slices"
+	"strings"
 
 	"github.com/joeatbayes/file2consul/internal/consul"
 )
@@ -14,6 +15,7 @@ const (
 	kindUpdate                   // value changed in the input files
 	kindDrift                    // value was changed outside file2consul
 	kindAdopt                    // same value, but no fingerprint yet
+	kindDelete                   // in Consul under the prefix, not in the config (-prune)
 )
 
 type change struct {
@@ -26,7 +28,9 @@ type change struct {
 
 // buildPlan compares the desired values with the current Consul state and
 // returns the changes, sorted by key. Unchanged keys are not included.
-func buildPlan(desired map[string]string, current map[string]consul.Entry) []change {
+// With prune, keys in current that are not desired are deleted, except
+// folder entries (keys ending in "/").
+func buildPlan(desired map[string]string, current map[string]consul.Entry, prune bool) []change {
 	var plan []change
 	for _, k := range slices.Sorted(maps.Keys(desired)) {
 		want := desired[k]
@@ -42,7 +46,26 @@ func buildPlan(desired map[string]string, current map[string]consul.Entry) []cha
 			plan = append(plan, change{kind: kindAdopt, key: k, old: cur.Value, new: want, index: cur.ModifyIndex})
 		}
 	}
+	if prune {
+		for _, k := range extraKeys(desired, current) {
+			plan = append(plan, change{kind: kindDelete, key: k, old: current[k].Value, index: current[k].ModifyIndex})
+		}
+		slices.SortFunc(plan, func(a, b change) int { return strings.Compare(a.key, b.key) })
+	}
 	return plan
+}
+
+// extraKeys returns the keys in Consul that are not in the config,
+// ignoring folder entries, sorted.
+func extraKeys(desired map[string]string, current map[string]consul.Entry) []string {
+	var out []string
+	for k := range current {
+		if _, ok := desired[k]; !ok && !strings.HasSuffix(k, "/") {
+			out = append(out, k)
+		}
+	}
+	slices.Sort(out)
+	return out
 }
 
 func countKinds(plan []change) map[changeKind]int {

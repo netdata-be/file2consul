@@ -59,7 +59,7 @@ type options struct {
 	env, company, appName                               string
 	vars                                                varFlag
 	dryRun, verbose, printLines, selfInterpolate        bool
-	noColor                                             bool
+	noColor, prune                                      bool
 }
 
 var errUsage = errors.New("usage")
@@ -85,6 +85,7 @@ func parseArgs(args []string, stderr io.Writer) (*options, error) {
 	fs.StringVar(&o.appName, "appname", "", "value for {appname}")
 	fs.Var(o.vars, "var", "interpolation variable `name=value` (repeatable)")
 	fs.BoolVar(&o.dryRun, "dryrun", false, "show the changes but do not write to Consul")
+	fs.BoolVar(&o.prune, "prune", false, "delete keys under -prefix that are not in the config (requires -prefix)")
 	fs.BoolVar(&o.selfInterpolate, "selfinterpolate", false, "also use the loaded properties as variables (after inheritance)")
 	fs.BoolVar(&o.verbose, "verbose", false, "debug logging")
 	fs.BoolVar(&o.printLines, "printlines", false, "log every input line")
@@ -110,6 +111,12 @@ func parseArgs(args []string, stderr io.Writer) (*options, error) {
 	}
 	if o.in == "" {
 		fmt.Fprintln(stderr, "-in is required")
+		return nil, errUsage
+	}
+	if o.prune && (strings.Trim(o.prefix, "/") == "" || !strings.HasSuffix(o.prefix, "/")) {
+		// Consul prefixes are plain string prefixes: "PROD" also matches
+		// "PRODUCTION/...", so pruning requires a folder ending in "/".
+		fmt.Fprintln(stderr, "-prune requires -prefix to be a folder ending in \"/\" (e.g. -prefix=PROD/); refusing to prune the whole KV store or sibling keys")
 		return nil, errUsage
 	}
 	if o.saveReadable == "NONE" {
@@ -156,6 +163,21 @@ func run(args []string, stdout, stderr io.Writer) int {
 	}
 	if o.selfInterpolate {
 		desired = config.SelfInterpolate(desired, vars)
+	}
+	if o.prefix != "" {
+		// Keys outside the prefix would not be compared against Consul
+		// (and could be pruned elsewhere by mistake), so refuse them.
+		var outside []string
+		for k := range desired {
+			if !strings.HasPrefix(k, o.prefix) {
+				outside = append(outside, k)
+			}
+		}
+		if len(outside) > 0 {
+			slices.Sort(outside)
+			log.Error("keys outside -prefix", "prefix", o.prefix, "count", len(outside), "first", outside[0])
+			return 1
+		}
 	}
 	log.Info("input loaded", "keys", len(desired), "duration", time.Since(start).Round(time.Microsecond))
 
@@ -205,7 +227,12 @@ func syncServer(uri string, desired map[string]string, o *options, p *diff.Print
 	}
 
 	fmt.Fprintf(stdout, "\n=== %s ===\n", uri)
-	plan := buildPlan(desired, current)
+	plan := buildPlan(desired, current, o.prune)
+	if !o.prune {
+		if extra := extraKeys(desired, current); len(extra) > 0 {
+			log.Info("keys in Consul not in the config (use -prune to delete)", "prefix", prefix, "count", len(extra))
+		}
+	}
 	var ops []consul.Op
 	for _, c := range plan {
 		switch c.kind {
@@ -217,17 +244,33 @@ func syncServer(uri string, desired map[string]string, o *options, p *diff.Print
 			p.Changed(c.key, c.old, c.new, fmt.Sprintf("(DRIFT: modified outside file2consul, ModifyIndex %d)", c.index))
 		case kindAdopt:
 			log.Debug("start tracking unchanged key", "key", c.key)
+		case kindDelete:
+			note := "(not in config)"
+			if !current[c.key].Managed() {
+				note = "(not in config, not written by file2consul)"
+			}
+			p.Removed(c.key, c.old, note)
 		}
-		ops = append(ops, consul.Op{Key: c.key, Value: c.new, Index: c.index})
+		ops = append(ops, consul.Op{Key: c.key, Value: c.new, Index: c.index, Delete: c.kind == kindDelete})
 	}
 	n := countKinds(plan)
 	unchanged := len(desired) - n[kindAdd] - n[kindUpdate] - n[kindDrift]
 	fmt.Fprintf(stdout, "Plan: %d to add, %d changed in config, %d drifted (manual edit in Consul, will be restored), %d unchanged",
 		n[kindAdd], n[kindUpdate], n[kindDrift], unchanged)
+	if o.prune {
+		fmt.Fprintf(stdout, ", %d to delete", n[kindDelete])
+	}
 	if n[kindAdopt] > 0 {
 		fmt.Fprintf(stdout, " (%d of which get a tracking fingerprint)", n[kindAdopt])
 	}
 	fmt.Fprintln(stdout)
+	var pruned []string
+	for _, c := range plan {
+		if c.kind == kindDelete {
+			pruned = append(pruned, c.key)
+		}
+	}
+	p.PruneSummary(pruned, o.dryRun)
 
 	switch {
 	case len(ops) == 0:
@@ -241,7 +284,7 @@ func syncServer(uri string, desired map[string]string, o *options, p *diff.Print
 	res, err := client.WriteCAS(ops)
 	ok := err == nil
 	if res != nil {
-		fmt.Fprintf(stdout, "Wrote %d keys in %d transaction(s)\n", len(res.Written), res.Requests)
+		fmt.Fprintf(stdout, "Wrote %d keys in %d request(s)\n", len(res.Written), res.Requests)
 		for _, k := range slices.Sorted(maps.Keys(res.Conflicts)) {
 			log.Error("key not written", "key", k, "reason", res.Conflicts[k])
 			ok = false
