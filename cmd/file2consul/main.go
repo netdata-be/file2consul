@@ -279,7 +279,13 @@ func run(args []string, stdout, stderr io.Writer) int {
 	if o.selfInterpolate {
 		desired = config.SelfInterpolate(desired, vars)
 	}
-	if !checkInput(desired, loader.Origins, o.strict, log) || (o.vaultCheck && !checkVault(desired, loader.Origins, o, log)) {
+	// Log in to Vault first, so a missing token or failed login is the
+	// first thing reported; the Vault validation is then skipped.
+	var vc *vaultCheck
+	if o.vaultCheck {
+		vc = prepareVault(desired, o, log)
+	}
+	if !checkInput(desired, loader.Origins, o.strict, log) || !vc.check(loader.Origins, o.strict, log) {
 		log.Error("input check failed; nothing written to Consul")
 		return 1
 	}
@@ -703,58 +709,74 @@ func planSummary(n map[changeKind]int, total int, prune bool) string {
 	return s
 }
 
-// checkVault verifies that every #vaultSecret / #vaultPath reference in
-// the values exists in Vault. A missing secret or path is an error; a
-// reference that cannot be checked (no Vault configured, no permission,
-// not a KV engine) is a warning, an error with -strict.
-func checkVault(desired map[string]string, origins map[string]config.Origin, o *options, log *slog.Logger) bool {
-	usedBy := map[vault.Ref][]string{}
-	var refs []vault.Ref
+// vaultCheck holds the Vault references found in the values and a
+// logged-in client to check them with.
+type vaultCheck struct {
+	client *vault.Client
+	refs   []vault.Ref
+	usedBy map[vault.Ref][]string // keys that use each reference
+}
+
+// prepareVault collects the #vaultSecret / #vaultPath references and logs
+// in to Vault. When there are references but no way to log in (no
+// VAULT_ADDR, no VAULT_TOKEN and no -vault-role, or the JWT login fails)
+// it warns and returns nil: the Vault validation is skipped.
+func prepareVault(desired map[string]string, o *options, log *slog.Logger) *vaultCheck {
+	vc := &vaultCheck{usedBy: map[vault.Ref][]string{}}
 	for _, k := range slices.Sorted(maps.Keys(desired)) {
 		for _, r := range vault.Refs(desired[k]) {
-			if _, seen := usedBy[r]; !seen {
-				refs = append(refs, r)
+			if _, seen := vc.usedBy[r]; !seen {
+				vc.refs = append(vc.refs, r)
 			}
-			usedBy[r] = append(usedBy[r], k)
+			vc.usedBy[r] = append(vc.usedBy[r], k)
 		}
 	}
-	if len(refs) == 0 {
-		return true
-	}
-	ok := true
-	warn := func(msg string, args ...any) {
-		if o.strict {
-			log.Error(msg, args...)
-			ok = false
-		} else {
-			log.Warn(msg, args...)
-		}
+	if len(vc.refs) == 0 {
+		return nil
 	}
 	client, err := vault.FromEnv(vault.Config{Role: o.vaultRole, AuthPath: o.vaultAuthPath, IDTokenEnv: o.vaultIDTokenEnv})
 	switch {
 	case err != nil:
-		warn("Vault references not verified", "count", len(refs), "error", err)
-		return ok
+		log.Warn("skipping Vault validation: cannot log in to Vault", "references", len(vc.refs), "error", err)
+		return nil
 	case client == nil:
-		warn("Vault references not verified: VAULT_ADDR is not set", "count", len(refs))
-		return ok
+		log.Warn("skipping Vault validation: VAULT_ADDR is not set", "references", len(vc.refs))
+		return nil
 	}
+	vc.client = client
+	return vc
+}
+
+// check verifies that every reference exists in Vault. A missing secret
+// or path is an error; a reference that cannot be checked (no
+// permission, not a KV engine, Vault error) is a warning, an error with
+// -strict. A nil vaultCheck (nothing to check, or no login) passes.
+func (vc *vaultCheck) check(origins map[string]config.Origin, strict bool, log *slog.Logger) bool {
+	if vc == nil {
+		return true
+	}
+	ok := true
 	verified := 0
-	for _, r := range refs {
-		res := client.Check(r)
-		keys := usedBy[r]
+	for _, r := range vc.refs {
+		res := vc.client.Check(r)
+		keys := vc.usedBy[r]
 		args := []any{"ref", string(r.Kind) + " " + r.Path, "detail", res.Detail, "keys", strings.Join(keys, ","), "defined_at", origins[keys[0]].String()}
 		switch res.Status {
 		case vault.Missing:
 			log.Error("Vault reference does not exist", args...)
 			ok = false
 		case vault.Unknown:
-			warn("Vault reference could not be checked", args...)
+			if strict {
+				log.Error("Vault reference could not be checked", args...)
+				ok = false
+			} else {
+				log.Warn("Vault reference could not be checked", args...)
+			}
 		default:
 			verified++
 			log.Debug("Vault reference exists", args...)
 		}
 	}
-	log.Info("Vault references checked", "references", len(refs), "verified", verified)
+	log.Info("Vault references checked", "references", len(vc.refs), "verified", verified)
 	return ok
 }

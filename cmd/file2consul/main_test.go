@@ -2,10 +2,13 @@ package main
 
 import (
 	"bytes"
+	"fmt"
 	"net/http"
+	"net/http/httptest"
 	"os"
 	"path/filepath"
 	"strings"
+	"sync/atomic"
 	"testing"
 
 	"github.com/netdata-be/file2consul/internal/consul"
@@ -327,17 +330,47 @@ func TestKeyNameChecksAreWarnings(t *testing.T) {
 	}
 }
 
-func TestVaultReferencesWithoutVault(t *testing.T) {
+func TestVaultSkippedWithoutLogin(t *testing.T) {
+	// A Vault whose JWT login always fails.
+	fake := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.WriteHeader(http.StatusBadRequest)
+		fmt.Fprint(w, `{"errors":["error validating token: invalid audience (aud) claim"]}`)
+	}))
+	defer fake.Close()
+	in := writeInput(t, "app/runner=#vaultPath secrets/namespaces/example-infra/jobs/runner/register\napp/pth={pth}\n")
+
+	cases := []struct {
+		name string
+		env  map[string]string
+		args []string
+		want string
+	}{
+		{"no VAULT_ADDR", map[string]string{"VAULT_ADDR": ""}, nil,
+			`msg="skipping Vault validation: VAULT_ADDR is not set" references=1`},
+		{"no token, no role", map[string]string{"VAULT_ADDR": fake.URL, "VAULT_TOKEN": ""}, nil,
+			`msg="skipping Vault validation: cannot log in to Vault" references=1 error="VAULT_TOKEN is not set and no JWT role`},
+		{"JWT login fails", map[string]string{"VAULT_ADDR": fake.URL, "VAULT_TOKEN": "", "VAULT_ID_TOKEN": "x.y.z"}, []string{"-vault-role=file2consul"},
+			`msg="skipping Vault validation: cannot log in to Vault" references=1 error="Vault JWT login (auth/jwt, role file2consul): status 400: error validating token`},
+	}
+	for _, c := range cases {
+		for k, v := range c.env {
+			t.Setenv(k, v)
+		}
+		// Even with -strict the skip is a warning; the placeholder warning
+		// becomes an error, so check the order and level without -strict.
+		code, _, stderr := runCmd(t, append([]string{"-in=" + in, "-uri=NONE"}, c.args...)...)
+		first, _, _ := strings.Cut(stderr, "\n")
+		if code != 0 || !strings.Contains(first, "level=WARN "+c.want) {
+			t.Errorf("%s: code=%d, first line should be the skip warning:\n%s", c.name, code, stderr)
+		}
+		in2 := writeInput(t, "app/runner=#vaultSecret secrets/x\n")
+		if code, _, stderr := runCmd(t, append([]string{"-in=" + in2, "-uri=NONE", "-strict"}, c.args...)...); code != 0 {
+			t.Errorf("%s with -strict: skipping must not fail the run: code=%d stderr=%q", c.name, code, stderr)
+		}
+	}
+
 	t.Setenv("VAULT_ADDR", "")
-	in := writeInput(t, "app/runner=#vaultPath secrets/namespaces/example-infra/jobs/runner/register\n")
-	code, _, stderr := runCmd(t, "-in="+in, "-uri=NONE")
-	if code != 0 || !strings.Contains(stderr, "level=WARN msg=\"Vault references not verified: VAULT_ADDR is not set\" count=1") {
-		t.Fatalf("code=%d stderr=%q", code, stderr)
-	}
-	if code, _, _ := runCmd(t, "-in="+in, "-uri=NONE", "-strict"); code != 1 {
-		t.Fatalf("-strict: code=%d", code)
-	}
-	if code, _, stderr := runCmd(t, "-in="+in, "-uri=NONE", "-vault-check=false"); code != 0 || strings.Contains(stderr, "Vault") {
+	if code, _, stderr := runCmd(t, "-in="+in, "-uri=NONE", "-vault-check=false"); code != 0 || strings.Contains(stderr, "msg=\"skipping Vault") || strings.Contains(stderr, "Vault reference") {
 		t.Fatalf("-vault-check=false: code=%d stderr=%q", code, stderr)
 	}
 }
@@ -370,5 +403,18 @@ func TestVaultReferencesIntegration(t *testing.T) {
 		!strings.Contains(stderr, "keys=app/typo") || !strings.Contains(stderr, "nothing written") || stdout != "" ||
 		strings.Contains(stderr, "app/ok") || strings.Contains(stderr, "app/folder") {
 		t.Fatalf("code=%d stdout=%q stderr=%q", code, stdout, stderr)
+	}
+}
+
+func TestVaultNotContactedWithoutReferences(t *testing.T) {
+	var calls atomic.Int32
+	fake := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) { calls.Add(1) }))
+	defer fake.Close()
+	t.Setenv("VAULT_ADDR", fake.URL)
+	t.Setenv("VAULT_TOKEN", "")
+	in := writeInput(t, "app/a=plain value\napp/b=#includeConsulKey app/x\n")
+	code, _, stderr := runCmd(t, "-in="+in, "-uri=NONE", "-vault-role=file2consul")
+	if code != 0 || calls.Load() != 0 || strings.Contains(stderr, "Vault") && strings.Contains(stderr, "msg=") && strings.Contains(stderr, "skipping Vault") {
+		t.Fatalf("code=%d vault calls=%d stderr=%q", code, calls.Load(), stderr)
 	}
 }

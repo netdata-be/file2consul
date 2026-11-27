@@ -123,7 +123,9 @@ file2consul checks that each referenced path exists before anything is written:
 * `#vaultSecret` must be an existing secret (for KV v2: its current version is not deleted or destroyed);
 * `#vaultPath` may be a secret or a folder with secrets below it.
 
-A reference that does not exist is an **error**: the run stops and reports the key and file:line. A reference that cannot be checked (Vault not configured, no permission, not a KV engine, Vault unreachable) is a warning, an error with `-strict`. Every path is checked once per run.
+Vault is only contacted when at least one value contains `#vaultSecret` or `#vaultPath`.
+
+If file2consul cannot log in (no `VAULT_ADDR`, no `VAULT_TOKEN` and no `-vault-role`, or the GitLab JWT login fails), it warns once at the start (`skipping Vault validation: …`) and skips the Vault check; this stays a warning, also with `-strict`. Once logged in, a reference that does not exist is an **error**: the run stops and reports the key and file:line. A reference that cannot be checked (no permission, not a KV engine) is a warning, an error with `-strict`. Every path is checked once per run.
 
 Secret values are never read: KV v2 is checked via the `metadata` endpoint, KV v1 via a `LIST` of the parent folder. The mount and KV version are found with `sys/internal/ui/mounts`, so no `sys/mounts` permission is needed. The token needs `read`/`list` on `<mount>/metadata/*` (KV v2) or `list` on the folders (KV v1).
 
