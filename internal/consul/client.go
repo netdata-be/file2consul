@@ -12,6 +12,8 @@ import (
 	"net/http/httptrace"
 	"net/url"
 	"os"
+	"regexp"
+	"strconv"
 	"strings"
 	"sync/atomic"
 	"time"
@@ -34,11 +36,14 @@ var connTrace = &httptrace.ClientTrace{
 	},
 }
 
-// Consul limits a single transaction to 64 operations and the request
-// body to txn_max_req_len (default 512 KiB). Stay safely below both.
+// Default transaction limits of current Consul versions: 128 operations
+// per transaction and a request body of at most txn_max_req_len
+// (default 512 KiB). Older versions allow only 64 operations and a server
+// can be configured with a smaller body limit; when Consul rejects a
+// request with 413 the client adopts the limit from the error message.
 const (
-	TxnMaxOps   = 64
-	TxnMaxBytes = 384 * 1024
+	DefaultTxnMaxOps   = 128
+	DefaultTxnMaxBytes = 512 * 1024
 )
 
 // sharedHTTPClient is reused for every Consul call so TCP (and TLS)
@@ -62,6 +67,9 @@ type Client struct {
 	DataCenter string
 	Token      string
 	HTTP       *http.Client
+
+	TxnMaxOps   int // operations per transaction
+	TxnMaxBytes int // request body size per transaction
 }
 
 func NewClient(serverURI string, dataCenter string) *Client {
@@ -70,6 +78,9 @@ func NewClient(serverURI string, dataCenter string) *Client {
 		DataCenter: dataCenter,
 		Token:      os.Getenv("CONSUL_HTTP_TOKEN"),
 		HTTP:       sharedHTTPClient,
+
+		TxnMaxOps:   DefaultTxnMaxOps,
+		TxnMaxBytes: DefaultTxnMaxBytes,
 	}
 }
 
@@ -186,7 +197,7 @@ type Op struct {
 type Result struct {
 	Written   []string          // keys successfully written
 	Conflicts map[string]string // key -> reason (CAS mismatch, ...)
-	Requests  int               // number of HTTP transactions sent
+	Requests  int               // number of HTTP requests sent
 }
 
 type txnKV struct {
@@ -208,61 +219,126 @@ type txnResponse struct {
 	}
 }
 
-// WriteCAS writes all items using the transaction API (PUT /v1/txn),
-// batching up to TxnMaxOps operations per HTTP request. Each op is a
+const conflictHint = " (changed in Consul while running; re-run to apply)"
+
+func encodeOp(op Op) []byte {
+	b, _ := json.Marshal(txnOp{KV: txnKV{
+		Verb:  "cas",
+		Key:   op.Key,
+		Value: base64.StdEncoding.EncodeToString([]byte(op.Value)),
+		Flags: Fingerprint(op.Value),
+		Index: op.Index,
+	}})
+	return b
+}
+
+// WriteCAS writes all items using the transaction API (PUT /v1/txn), as
+// many operations per request as the server limits allow. Each op is a
 // "cas" against the ModifyIndex we read, so a key changed by someone else
 // in the meantime is reported as a conflict instead of being overwritten.
 // Consul rolls back a whole transaction when one op fails; conflicting ops
-// are removed and the remainder of that batch is retried once.
+// are removed and the remainder of that batch is retried once. A value
+// too large for any transaction is written with a single check-and-set
+// KV PUT instead.
 func (c *Client) WriteCAS(items []Op) (*Result, error) {
 	res := &Result{Conflicts: make(map[string]string)}
-	for _, batch := range splitBatches(items) {
-		if err := c.writeBatch(batch, res, true); err != nil {
+	encoded := make([][]byte, len(items))
+	for i, it := range items {
+		encoded[i] = encodeOp(it)
+	}
+	for len(items) > 0 {
+		n := c.batchLen(encoded)
+		if n == 0 { // first op alone exceeds the transaction size limit
+			if err := c.putSingle(items[0], res); err != nil {
+				return res, err
+			}
+			items, encoded = items[1:], encoded[1:]
+			continue
+		}
+		resplit, err := c.writeBatch(items[:n], encoded[:n], res, true)
+		if err != nil {
 			return res, err
 		}
+		if resplit {
+			continue // limits lowered: build the batch again
+		}
+		items, encoded = items[n:], encoded[n:]
 	}
 	return res, nil
 }
 
-func (c *Client) writeBatch(batch []Op, res *Result, retry bool) error {
-	if len(batch) == 0 {
-		return nil
+// batchLen returns how many leading ops fit in one transaction.
+func (c *Client) batchLen(encoded [][]byte) int {
+	size := 2 // [ ]
+	for i, e := range encoded {
+		add := len(e)
+		if i > 0 {
+			add++ // comma
+		}
+		if i >= c.TxnMaxOps || size+add > c.TxnMaxBytes {
+			return i
+		}
+		size += add
 	}
-	ops := make([]txnOp, len(batch))
-	for i, it := range batch {
-		ops[i] = txnOp{KV: txnKV{
-			Verb:  "cas",
-			Key:   it.Key,
-			Value: base64.StdEncoding.EncodeToString([]byte(it.Value)),
-			Flags: Fingerprint(it.Value),
-			Index: it.Index,
-		}}
+	return len(encoded)
+}
+
+var (
+	reTooManyOps = regexp.MustCompile(`too many operations \((\d+) > (\d+)\)`)
+	reTooLarge   = regexp.MustCompile(`max size: (\d+) bytes`)
+)
+
+// adoptLimit lowers the batch limits from a 413 response. It returns
+// false when the message holds no lower limit (to avoid looping).
+func (c *Client) adoptLimit(body string) bool {
+	if m := reTooManyOps.FindStringSubmatch(body); m != nil {
+		if n, _ := strconv.Atoi(m[2]); n > 0 && n < c.TxnMaxOps {
+			c.TxnMaxOps = n
+			return true
+		}
 	}
-	payload, err := json.Marshal(ops)
-	if err != nil {
-		return err
+	if m := reTooLarge.FindStringSubmatch(body); m != nil {
+		if n, _ := strconv.Atoi(m[1]); n > 0 && n < c.TxnMaxBytes {
+			c.TxnMaxBytes = n
+			return true
+		}
 	}
-	status, _, body, err := c.do("PUT", "/v1/txn", nil, payload)
+	return false
+}
+
+func joinOps(encoded [][]byte) []byte {
+	return append(append([]byte{'['}, bytes.Join(encoded, []byte{','})...), ']')
+}
+
+// writeBatch sends one transaction. resplit is true when the server
+// reported lower limits and the batch must be rebuilt.
+func (c *Client) writeBatch(batch []Op, encoded [][]byte, res *Result, retry bool) (resplit bool, err error) {
+	status, _, body, err := c.do("PUT", "/v1/txn", nil, joinOps(encoded))
 	res.Requests++
 	if err != nil {
-		return err
+		return false, err
 	}
 	switch status {
 	case http.StatusOK:
 		for _, it := range batch {
 			res.Written = append(res.Written, it.Key)
 		}
-		return nil
+		return false, nil
+	case http.StatusRequestEntityTooLarge:
+		if c.adoptLimit(string(body)) {
+			return true, nil
+		}
+		return false, fmt.Errorf("txn rejected: %s", strings.TrimSpace(string(body)))
 	case http.StatusConflict:
 		var tr txnResponse
 		if err := json.Unmarshal(body, &tr); err != nil {
-			return fmt.Errorf("txn rolled back, cannot decode errors: %s", strings.TrimSpace(string(body)))
+			return false, fmt.Errorf("txn rolled back, cannot decode errors: %s", strings.TrimSpace(string(body)))
 		}
 		failed := make(map[int]bool)
 		for _, e := range tr.Errors {
 			if e.OpIndex >= 0 && e.OpIndex < len(batch) {
 				failed[e.OpIndex] = true
-				res.Conflicts[batch[e.OpIndex].Key] = e.What + " (changed in Consul while running; re-run to apply)"
+				res.Conflicts[batch[e.OpIndex].Key] = e.What + conflictHint
 			}
 		}
 		if !retry || len(failed) == 0 {
@@ -272,41 +348,46 @@ func (c *Client) writeBatch(batch []Op, res *Result, retry bool) error {
 					res.Conflicts[it.Key] = "transaction rolled back"
 				}
 			}
-			return nil
+			return false, nil
 		}
-		rest := make([]Op, 0, len(batch)-len(failed))
-		for i, it := range batch {
+		var restOps []Op
+		var restEnc [][]byte
+		for i := range batch {
 			if !failed[i] {
-				rest = append(rest, it)
+				restOps = append(restOps, batch[i])
+				restEnc = append(restEnc, encoded[i])
 			}
 		}
-		return c.writeBatch(rest, res, false)
+		if len(restOps) == 0 {
+			return false, nil
+		}
+		return c.writeBatch(restOps, restEnc, res, false)
 	default:
-		return fmt.Errorf("txn status=%d body=%s", status, strings.TrimSpace(string(body)))
+		return false, fmt.Errorf("txn status=%d body=%s", status, strings.TrimSpace(string(body)))
 	}
 }
 
-// splitBatches groups writes so each transaction respects both the
-// operation count and request size limits of Consul.
-func splitBatches(items []Op) [][]Op {
-	var out [][]Op
-	var cur []Op
-	size := 0
-	for _, it := range items {
-		// base64 overhead + JSON framing
-		opSize := len(it.Key) + base64.StdEncoding.EncodedLen(len(it.Value)) + 64
-		if len(cur) > 0 && (len(cur) >= TxnMaxOps || size+opSize > TxnMaxBytes) {
-			out = append(out, cur)
-			cur = nil
-			size = 0
-		}
-		cur = append(cur, it)
-		size += opSize
+// putSingle writes one key with PUT /v1/kv/<key>?cas=<index>&flags=<fp>.
+// The KV endpoint takes the raw value, so it fits values that are too
+// large for a transaction once base64-encoded.
+func (c *Client) putSingle(op Op, res *Result) error {
+	q := url.Values{}
+	q.Set("cas", strconv.FormatUint(op.Index, 10))
+	q.Set("flags", strconv.FormatUint(Fingerprint(op.Value), 10))
+	status, _, body, err := c.do("PUT", "/v1/kv/"+escapeKeyPath(op.Key), q, []byte(op.Value))
+	res.Requests++
+	if err != nil {
+		return err
 	}
-	if len(cur) > 0 {
-		out = append(out, cur)
+	if status != http.StatusOK {
+		return fmt.Errorf("PUT key=%q status=%d body=%s", op.Key, status, strings.TrimSpace(string(body)))
 	}
-	return out
+	if strings.TrimSpace(string(body)) != "true" {
+		res.Conflicts[op.Key] = "check-and-set failed" + conflictHint
+		return nil
+	}
+	res.Written = append(res.Written, op.Key)
+	return nil
 }
 
 // escapeKeyPath escapes each path segment of a key but keeps the slashes.
