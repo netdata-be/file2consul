@@ -1,4 +1,6 @@
-/* consoleSaveKeys.go
+/*
+	consoleSaveKeys.go
+
 Save the list of keys in the current Consul
 // NOTE:  Not sure how many keys can be returned in a single call.
 
@@ -11,8 +13,7 @@ import (
 	//"bufio"
 	"fmt"
 
-	//"io/ioutil"
-	"jutil"
+	"github.com/joeatbayes/file2consul/internal/jutil"
 
 	//"net/http"
 	"os"
@@ -87,7 +88,7 @@ func main() {
 		for ndx, key := range keys {
 			val, err := jutil.GetConsulVal(serverURI, key, "")
 			if err != nil {
-				fmt.Printf("ndx=%d err=%s key=%s val=%s\n", err, ndx, key, val)
+				fmt.Printf("ndx=%d err=%s key=%s val=%s\n", ndx, err, key, val)
 			}
 
 			fmt.Printf("ndx=%d key=%s val=%s\n", ndx, key, val)

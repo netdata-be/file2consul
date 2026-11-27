@@ -3,10 +3,10 @@ package jutil
 import (
 	"encoding/base64"
 	"encoding/json"
+	"io"
 
 	//"errors"
 	"fmt"
-	"io/ioutil"
 	"net/http"
 	"net/url"
 	"os"
@@ -52,7 +52,7 @@ func GetConsulKeys(serverURI string, key string, sep string, dataCenter string) 
 		return nil
 	}
 
-	body, _ := ioutil.ReadAll(resp.Body)
+	body, _ := io.ReadAll(resp.Body)
 	fmt.Println("statusCode=", resp.StatusCode)
 	fmt.Println(" body=", string(body))
 	bodystr := "{ \"Keys\":" + string(body) + "}"
@@ -101,7 +101,7 @@ func GetConsulVal(serverURI string, key string, dataCenter string) (string, erro
 
 	var m ConsulKV
 
-	body, _ := ioutil.ReadAll(resp.Body)
+	body, _ := io.ReadAll(resp.Body)
 	bodys := strings.TrimSpace(string(body))
 	bodys = strings.TrimSuffix(bodys, "]")
 	bodys = strings.TrimPrefix(bodys, "[")
@@ -150,7 +150,7 @@ func DeleteConsulKey(serverURI string, key string, dataCenter string) (string, e
 	} else {
 		//fmt.Println("Sucess:")
 	}
-	body, _ := ioutil.ReadAll(resp.Body)
+	body, _ := io.ReadAll(resp.Body)
 	TimeTrack(os.Stdout, start, "finished single PUT uri="+uri+"\n")
 	fmt.Println("statusCode=", resp.StatusCode)
 	fmt.Println(" body=", string(body))

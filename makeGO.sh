@@ -1,7 +1,5 @@
 #!/bin/sh
-export GOPATH=$PWD
-
-go build src/file2consul.go
-go build src/consul2file.go
-go build src/file2consul-dumb.go
-
+# Build all executables into the current directory.
+set -e
+cd "$(dirname "$0")"
+go build -o . ./cmd/...

@@ -1,4 +1,6 @@
-/* file2console-dumb.go
+/*
+	file2console-dumb.go
+
 Most simple / dumb version of saving lines from specified input file to consul.
 Not recomended but it can help validate consul is responding correctly
 */
@@ -8,8 +10,7 @@ import (
 	"bufio"
 	"fmt"
 
-	"io/ioutil"
-	"jutil"
+	"github.com/joeatbayes/file2consul/internal/jutil"
 
 	//"net/http"
 	"os"
@@ -90,7 +91,7 @@ func loadFileAsDict(inFiName string, target map[string]string, pargs *jutil.Pars
 			if jutil.IsDirectory(newPath) {
 				fmt.Println("ERROR: loadFileAsDict: Included File can not be directory requested=", newPath, " err=", err)
 			} else if jutil.Exists(newPath) {
-				dat, err := ioutil.ReadFile(newPath)
+				dat, err := os.ReadFile(newPath)
 				if err != nil {
 					fmt.Println("ERROR: loadFileAsDict: Error reading referenced file=", newPath, " err=", err)
 				} else {
@@ -117,14 +118,14 @@ func loadFileAsDict(inFiName string, target map[string]string, pargs *jutil.Pars
 }
 
 func selfInterpolate(dict map[string]string) {
-    pargs := jutil.CreateArgsFromMap(dict)
-    for key, value := range dict {
-        newKey := pargs.Interpolate(key)
-        dict[newKey] = pargs.Interpolate(value)
-        if (key != newKey) {
-            delete(dict, key)
-        }
-    }
+	pargs := jutil.CreateArgsFromMap(dict)
+	for key, value := range dict {
+		newKey := pargs.Interpolate(key)
+		dict[newKey] = pargs.Interpolate(value)
+		if key != newKey {
+			delete(dict, key)
+		}
+	}
 }
 
 func loadInFiles(inPaths []string, pargs *jutil.ParsedCommandArgs, doInterpolate bool) map[string]string {
@@ -142,7 +143,7 @@ func loadInFiles(inPaths []string, pargs *jutil.ParsedCommandArgs, doInterpolate
 		}
 
 		if jutil.IsDirectory(apath) {
-			files, err := ioutil.ReadDir(apath)
+			files, err := os.ReadDir(apath)
 			if err != nil {
 				fmt.Println("ERROR: could not read dir ", apath, " error=", err)
 				continue
@@ -277,8 +278,8 @@ func main() {
 		fmt.Println("pathDelim=", pathDelim, " inPaths=", inPaths, " consul server URI=", serverURIs, " cacheFiName=", cacheFiName)
 	}
 	inDict := loadInFiles(inPaths, pargs, true)
-	if (pargs.Exists("selfinterpolate")) {
-	    selfInterpolate(inDict)
+	if pargs.Exists("selfinterpolate") {
+		selfInterpolate(inDict)
 	}
 	if verboseFlg {
 		fmt.Println("inDict=", inDict)

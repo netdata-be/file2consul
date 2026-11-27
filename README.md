@@ -121,7 +121,7 @@ file2consul -ENV=JTEST -COMPANY=ACME -APPNAME=peopleSearch -IN=data/config/simpl
 Please note the dumb version does not attempt detect lines which have not changed.  As a result it sends every config setting to consul every time it is ran.  The full version of file2consul keeps the last values saved and only updates consul when something actually changed. 
 
 ```sh
-go build src/file2consul-dumb.go
+go build ./cmd/file2consul-dumb
 
 file2consul-dumb -ENV=DEMO -COMPANY=ABC -APPNAME=file2consul-dumb -FILE=data/config/simple/template/basic.prop.txt -uri=http://127.0.0.1:8500 -CACHE=data/{env}.CACHE.b64.txt
  
@@ -207,7 +207,7 @@ This software has been tested to build on Windows10,  Ubuntu,  MacOS. It should 
 
 #### Build Your Own
 
-* Install GO compiler which can be downloaded from https://golang.org/dl/ 
+* Install Go 1.21 or newer from https://go.dev/dl/ . The project requires Go 1.27; with the default `GOTOOLCHAIN=auto` an older `go` command downloads the right toolchain (pinned in [go.mod](go.mod)) automatically.
 
 * Download the repository  using GIT  from command line
 
@@ -217,15 +217,17 @@ git clone https://github.com/joeatbayes/file2consul.git
 
 * To Download using your browser, open the following URI  https://github.com/joeatbayes/file2consul/archive/master.zip   Once downloaded save in your desired directory and unzip.    You will need to be able to open a shell at that directory
 
-* Add the directory where you copied the source to your [search PATH](http://www.linfo.org/path_env_var.html)  This can be done temporarily by running the [setGOEnv.bat](setGOEnv.bat) on windows or [setGOEnv.sh](setGOEnv.sh) on Linux or mac.  These are included in the downloaded repository.
-* Build the software by running  [makeGO.sh][makeGO.sh] on Linux or running [makeGO.bat](makeGO.bat) on windows.   It should produce several executable files including file2Consul.exe on windows or a executable file2Consul on Linux.
+* Build all executables into the current directory with `go build -o . ./cmd/...` (or run [makeGO.sh](makeGO.sh) on Linux/macOS, [makeGO.bat](makeGO.bat) on Windows). This produces `file2consul`, `consul2file` and `file2consul-dumb` (`.exe` on Windows).
+* Or install directly: `go install github.com/joeatbayes/file2consul/cmd/file2consul@latest`
 * The file2Consule [executable](http://www.linfo.org/executable.html) can be copied to any location in the [search PATH](http://www.linfo.org/path_env_var.html).  It will always look for files relative to the [current working directory](http://www.informit.com/articles/article.aspx?p=2468330&seqNum=15) unless the paths specified on the command line are [absolute paths](https://www.linux.com/blog/absolute-path-vs-relative-path-linuxunix).   We generally leave our in the same directory where we downloaded the repository to make it easy access our sample input files.
 
 ## Main Files
 
 
 
-* [makeGo.sh linux](makeGO.sh)  [makeGO.bat Windows](makeGO.bat)  Builds the main executables from the GO Lang source code
+* [cmd/file2consul](cmd/file2consul) main program, [cmd/consul2file](cmd/consul2file) export consul to a file, [cmd/file2consul-dumb](cmd/file2consul-dumb) minimal test version
+* [internal/jutil](internal/jutil) shared code: Consul client, diff, file and command-line helpers
+* [makeGO.sh linux](makeGO.sh)  [makeGO.bat Windows](makeGO.bat)  Builds the main executables
 * [License](LICENSE.md)
 * TODO: Fill This in
 

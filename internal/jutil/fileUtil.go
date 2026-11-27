@@ -11,7 +11,6 @@ import (
 	//"net/http"
 	"strings"
 	//"io"
-	//"io/ioutil"
 	//"log"
 	"net/url"
 	"os"
@@ -105,9 +104,12 @@ func SaveStrsToFile(inArr []string, fiName string, b64Val bool, pargs *ParsedCom
 	Elap("saveDictFile "+fiName, start, Nowms())
 }
 
-/* save dictionary to file.  Use base64 encoding for values
+/*
+	save dictionary to file.  Use base64 encoding for values
+
 because some values may contain vertical whitespace When b64Val
-is true then encode the values otherwise write them native.*/
+is true then encode the values otherwise write them native.
+*/
 func SaveDictToFile(sdict map[string]string, fiName string, b64Flg bool, pargs *ParsedCommandArgs) {
 	// TODO: May be faster to endode this in a in memory
 	// butter and write as a block.

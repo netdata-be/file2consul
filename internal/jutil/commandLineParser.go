@@ -1,7 +1,7 @@
-/* CommandLineParser.go
+/*
+	CommandLineParser.go
 
 Parse command line parameters into easy to use format.
-
 */
 package jutil
 
@@ -28,47 +28,52 @@ type ParsedCommandArgs struct {
 // up in the PositArgs array in the
 // they appear in the command line
 // -name
-//   pattern of name without value
-//   will be placed in NamedInt[key]
-//   with values of 0.  Where key is
-//   the value supplied in name with
-//   spaces removed and converted to
-//   lower case.
-//   eg:  -Test  will appear in NamedInt
-//   as  NamedInt["test"] = 0
+//
+//	pattern of name without value
+//	will be placed in NamedInt[key]
+//	with values of 0.  Where key is
+//	the value supplied in name with
+//	spaces removed and converted to
+//	lower case.
+//	eg:  -Test  will appear in NamedInt
+//	as  NamedInt["test"] = 0
 //
 // -name
-//    will show up in NamedInt[key] with
-//    value of 0
-//    eg: -TEST will shoup up as
-//    NamedInt["test"] = 0
+//
+//	will show up in NamedInt[key] with
+//	value of 0
+//	eg: -TEST will shoup up as
+//	NamedInt["test"] = 0
 //
 // -name=false
-//   will show up in NamedInt[key] with
-//   value of 0.  False is case insensitive.
-//   eg: -Test=FALSE will show up as
-//   NamedInt["test"] = 0.  No spaces are
-//   allowed around the equal
+//
+//	will show up in NamedInt[key] with
+//	value of 0.  False is case insensitive.
+//	eg: -Test=FALSE will show up as
+//	NamedInt["test"] = 0.  No spaces are
+//	allowed around the equal
 //
 // -name=True
-//   will show up in NamedInt[key] with value
-//   of 1.   True is case insensitive.
-//   eg: -TEST=tRue  will show up as
-//   NamedInt["test"]= 1
+//
+//	will show up in NamedInt[key] with value
+//	of 1.   True is case insensitive.
+//	eg: -TEST=tRue  will show up as
+//	NamedInt["test"]= 1
 //
 // -name=jimbo
-//   where jimbo is a string that can not be
-//   safely parsed to a integer value will show
-//   up in  NameeStr[key] with value on right side
-//   of equal as value.
-//   eg:  -Name=C:\JoeApple\93.csv" will show up
-//   in NamedStr["name"] = "C:\JoeApple\93.csv"
-//   No spaces are allowed surrounding name or
-//   in the value parameter.
+//
+//	where jimbo is a string that can not be
+//	safely parsed to a integer value will show
+//	up in  NameeStr[key] with value on right side
+//	of equal as value.
+//	eg:  -Name=C:\JoeApple\93.csv" will show up
+//	in NamedStr["name"] = "C:\JoeApple\93.csv"
+//	No spaces are allowed surrounding name or
+//	in the value parameter.
 //
 // Sample:
-//   ex-command-args inputFile -class=classify.out.txt -numBuck=10 -optimize=03 -X5 Apple")
 //
+//	ex-command-args inputFile -class=classify.out.txt -numBuck=10 -optimize=03 -X5 Apple")
 func ParseCommandLine(args []string) *ParsedCommandArgs {
 	tout := new(ParsedCommandArgs)
 	tout.PositArgs = make([]string, 1)
@@ -118,13 +123,12 @@ func CreateArgsFromMap(args map[string]string) *ParsedCommandArgs {
 	tout := new(ParsedCommandArgs)
 	tout.PositArgs = make([]string, 1)
 	tout.NamedInt = make(map[string]int)
-    tout.NamedStr = args
+	tout.NamedStr = args
 	tout.Recurse = true
 	tout.ExeName = "CreateArgsFromMap"
 	tout.PositArgs[0] = tout.ExeName
 	return tout
 }
-
 
 func (parg *ParsedCommandArgs) String() string {
 	var sbb bytes.Buffer
@@ -277,16 +281,16 @@ func (parg *ParsedCommandArgs) Interpolate(str string) string {
 		// or add it back in with the {} protecting it
 		// TODO: Add lookup from enviornment variable
 		//  if do not find it in the command line parms
-        val, found := parg.NamedStr[aMatchStr]
-        var lookVal string
-		if (found) {
-		    if (parg.Recurse) {
-		        lookVal = parg.Interpolate(val)
-		    } else {
-		        lookVal = val
-		    }
+		val, found := parg.NamedStr[aMatchStr]
+		var lookVal string
+		if found {
+			if parg.Recurse {
+				lookVal = parg.Interpolate(val)
+			} else {
+				lookVal = val
+			}
 		} else {
-		    lookVal = "{"+str[start:end]+"}"
+			lookVal = "{" + str[start:end] + "}"
 		}
 		//fmt.Printf("matchStr=%s  lookVal=%s\n", aMatchStr, lookVal)
 		sb = append(sb, lookVal)
@@ -302,7 +306,7 @@ func (parg *ParsedCommandArgs) Interpolate(str string) string {
 
 func CommandLineParserTest() {
 	args := os.Args
-	fmt.Println("CommandLineParserTest()\n")
+	fmt.Print("CommandLineParserTest()\n\n")
 	fmt.Println("\texample:  executableName inputFile -class=classify.out.txt -numBuck=10 -optimize=03 -X5 Apple")
 	fmt.Println("\t  Note: pattern name=value with no spaces presents as a single parameter")
 	fmt.Println("\t  Note: pattern name space value presents as two separate paramters")

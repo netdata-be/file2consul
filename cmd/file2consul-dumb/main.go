@@ -1,4 +1,6 @@
-/* file2console-dumb.go
+/*
+	file2console-dumb.go
+
 Most simple / dumb version of saving lines from specified input file to consul.
 Not recomended but it can help validate consul is responding correctly
 */
@@ -8,8 +10,7 @@ import (
 	"bufio"
 	"fmt"
 
-	//"io/ioutil"
-	"jutil"
+	"github.com/joeatbayes/file2consul/internal/jutil"
 	//"net/http"
 	"os"
 	"strings"
@@ -42,7 +43,7 @@ func main() {
    intended to test early ideas and support experimentation
 		-`
 		fmt.Println(msg)
-		fmt.Println("\t   Number of Args: %v  args: %s\n", len(args), args)
+		fmt.Printf("\t   Number of Args: %v  args: %s\n", len(args), args)
 	}
 
 	inFiName := pargs.Sval("file", "data/simple-config/basic.prop.txt")
@@ -79,7 +80,7 @@ func main() {
 		aVal := pargs.Interpolate(arr[1])
 		fmt.Println("after interpolate aKey=", aKey, " aVal=", aVal)
 		jutil.SetConsulKey(serverURI, aKey, aVal, dataCenter)
-		fmt.Println("\n")
+		fmt.Println()
 
 	} // for
 } //main
