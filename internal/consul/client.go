@@ -124,6 +124,7 @@ type Entry struct {
 	Value       string
 	Flags       uint64
 	ModifyIndex uint64
+	Session     string // session holding the key as a lock, if any
 }
 
 // Fingerprint is stored in the Consul "Flags" field of every key
@@ -185,6 +186,7 @@ func (c *Client) get(key string, recurse bool, out map[string]Entry) error {
 		Value       *string
 		Flags       uint64
 		ModifyIndex uint64
+		Session     string
 	}
 	if err := json.Unmarshal(body, &raw); err != nil {
 		return fmt.Errorf("decode kv key=%q: %v", key, err)
@@ -198,7 +200,7 @@ func (c *Client) get(key string, recurse bool, out map[string]Entry) error {
 			}
 			val = string(dec)
 		}
-		out[r.Key] = Entry{Key: r.Key, Value: val, Flags: r.Flags, ModifyIndex: r.ModifyIndex}
+		out[r.Key] = Entry{Key: r.Key, Value: val, Flags: r.Flags, ModifyIndex: r.ModifyIndex, Session: r.Session}
 	}
 	return nil
 }

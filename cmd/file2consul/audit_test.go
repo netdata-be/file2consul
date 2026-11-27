@@ -212,3 +212,27 @@ func TestCapHistoryDropsOldestValuesFirst(t *testing.T) {
 		t.Fatalf("got %+v", back)
 	}
 }
+
+// Integration: a run waits for (and reports) a lock held by another run.
+func TestLockIntegration(t *testing.T) {
+	uri := os.Getenv("F2C_TEST_CONSUL")
+	if uri == "" {
+		t.Skip("F2C_TEST_CONSUL not set")
+	}
+	c := consul.NewClient(uri, "")
+	holder, err := c.AcquireLock("locktest/locks/locktest/app/", consul.WriteLock, "other pipeline 999", time.Minute, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	in := writeInput(t, "locktest/app/k=v")
+	args := []string{"-in=" + in, "-uri=" + uri, "-prefix=locktest/app/", "-lock-prefix=locktest/locks/", "-dryrun", "-nocolor"}
+	code, stdout, stderr := runCmd(t, append(args, "-lock-timeout=2s")...)
+	if code != 1 || !strings.Contains(stderr, `msg="waiting for Consul lock"`) || !strings.Contains(stderr, `by="other pipeline 999"`) ||
+		!strings.Contains(stderr, "timed out") || strings.Contains(stdout, "Plan:") {
+		t.Fatalf("while locked: code=%d stdout=%q stderr=%q", code, stdout, stderr)
+	}
+	holder.Release()
+	if code, stdout, stderr := runCmd(t, args...); code != 0 || !strings.Contains(stdout, "Plan:") {
+		t.Fatalf("after release: code=%d stdout=%q stderr=%q", code, stdout, stderr)
+	}
+}

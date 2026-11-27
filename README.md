@@ -54,8 +54,10 @@ Flag names are case-insensitive (`-ENV` and `-env` both work). Run `file2consul 
 | `-savereadable=file` | Also write the resulting keys/values, sorted by key, to this file (the name is interpolated). |
 | `-dc` | Consul datacenter. |
 | `-pathdelim` | Separator for `-in` and `-uri`. Default `::`. |
-| `-gitlab` | GitLab CI output, see [GitLab CI](#gitlab-ci). Also enables audit records. |
+| `-gitlab` | GitLab CI output, see [GitLab CI](#gitlab-ci). Also enables audit records and locking. |
 | `-audit-prefix` | Write an [audit record](#audit-records) under this Consul prefix for every run that changes something. Default with `-gitlab`: `file2consul/audit/`; `NONE` turns it off. |
+| `-lock-prefix` | Lock each `-prefix` in Consul under this prefix (see [Locking](#locking)). Default with `-gitlab`: `file2consul/locks/`; `NONE` turns it off. |
+| `-lock-timeout` | How long to wait for a lock. Default `10m`. |
 | `-audit-history` | Number of changes kept per key in the audit trail. Default 20. |
 | `-audit-keep` | Delete audit records older than this, e.g. `90d` or `12h`. Default: keep all. |
 | `-context=N` | Unchanged lines shown around each change in multi-line values (default 0). |
@@ -200,6 +202,17 @@ Audit trail (2 changed key(s))
 * Audit keys are never compared or pruned, also when they are under `-prefix`. The Consul token needs write access to the audit prefix.
 * `-audit-keep=90d` deletes older run records; key histories are capped by `-audit-history` instead.
 * A history is updated by reading and rewriting it. Two pipelines writing the same keys at the same time can lose an entry, so run one job per environment at a time (GitLab `resource_group`).
+
+### Locking
+
+With `-gitlab` (or an explicit `-lock-prefix`) every run locks its `-prefix` in Consul before it reads the current state, so the plan is never based on values another run is changing:
+
+* a **dry run** takes a shared **read lock**: several dry runs can run at the same time, but not while a write is in progress;
+* a run that **writes** takes an exclusive **write lock**: it waits until no other write and no dry run holds the prefix; waiting writers go before new dry runs.
+
+A run that has to wait logs who holds the lock, e.g. `waiting for Consul lock … held=write by="jdoe pipeline 1234 https://…/jobs/98765"`, and gives up after `-lock-timeout` (exit 1, nothing read or written). Locks use Consul sessions with a 30 s TTL that is renewed while the run lasts; if a job dies, Consul removes its lock after the TTL.
+
+The lock keys live under `file2consul/locks/<prefix>/` (`write` and `read/<session>`); they are never compared or pruned. The Consul token needs `session` write access and key write access to the lock prefix.
 
 ### Pruning
 

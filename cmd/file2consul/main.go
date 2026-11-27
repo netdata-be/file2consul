@@ -86,6 +86,8 @@ type options struct {
 	context                                             int
 	auditPrefix, auditKeepText                          string
 	auditHistory                                        int
+	lockPrefix                                          string
+	lockTimeout                                         time.Duration
 	auditKeep                                           time.Duration
 	gl                                                  *cli.GitLab // set with -gitlab
 }
@@ -125,6 +127,8 @@ func parseArgs(args []string, stderr io.Writer) (*options, error) {
 	fs.BoolVar(&o.noColor, "nocolor", false, "disable coloured diff output (NO_COLOR is honoured too)")
 	fs.StringVar(&o.auditPrefix, "audit-prefix", "", "write an audit record (user, time, pipeline, changed keys) under this Consul prefix for every run that changes something; default with -gitlab: "+DefaultAuditPrefix+", NONE = off")
 	fs.StringVar(&o.auditKeepText, "audit-keep", "", "delete audit records older than this, e.g. 90d or 12h (default: keep all)")
+	fs.StringVar(&o.lockPrefix, "lock-prefix", "", "lock each -prefix in Consul under this prefix: dry runs take a shared read lock, writes an exclusive write lock; default with -gitlab: "+DefaultLockPrefix+", NONE = off")
+	fs.DurationVar(&o.lockTimeout, "lock-timeout", 10*time.Minute, "how long to wait for a Consul lock")
 	fs.IntVar(&o.auditHistory, "audit-history", DefaultAuditHistory, "number of changes kept per key in the audit trail")
 	fs.IntVar(&o.context, "context", diff.DefaultContext, "unchanged lines shown around each change in multi-line values")
 	fs.BoolVar(&o.gitlab, "gitlab", false, "GitLab CI output: diff, plan, warnings and errors visible; info/debug logs in a collapsed section; colours on")
@@ -162,8 +166,20 @@ func parseArgs(args []string, stderr io.Writer) (*options, error) {
 		fmt.Fprintln(stderr, "-prune requires -prefix to be a folder ending in \"/\" (e.g. -prefix=PROD/); refusing to prune the whole KV store or sibling keys")
 		return nil, errUsage
 	}
-	auditPrefixSet := false
-	fs.Visit(func(f *flag.Flag) { auditPrefixSet = auditPrefixSet || f.Name == "audit-prefix" })
+	auditPrefixSet, lockPrefixSet := false, false
+	fs.Visit(func(f *flag.Flag) {
+		auditPrefixSet = auditPrefixSet || f.Name == "audit-prefix"
+		lockPrefixSet = lockPrefixSet || f.Name == "lock-prefix"
+	})
+	switch {
+	case strings.EqualFold(o.lockPrefix, "NONE"):
+		o.lockPrefix = ""
+	case !lockPrefixSet && o.gitlab:
+		o.lockPrefix = DefaultLockPrefix
+	}
+	if o.lockPrefix != "" && !strings.HasSuffix(o.lockPrefix, "/") {
+		o.lockPrefix += "/"
+	}
 	switch {
 	case strings.EqualFold(o.auditPrefix, "NONE"):
 		o.auditPrefix = ""
@@ -313,6 +329,14 @@ func syncServer(server int, uri string, desired map[string]string, o *options, p
 	if prefix == "" {
 		prefix = consul.CommonKeyPrefix(slices.Collect(maps.Keys(desired)))
 	}
+	if o.lockPrefix != "" {
+		lock, err := takeLock(client, o, prefix, log)
+		if err != nil {
+			log.Error("Consul lock not acquired; nothing read or written", "error", err)
+			return false
+		}
+		defer lock.Release()
+	}
 	log.Debug("reading current state", "prefix", prefix)
 	current, err := client.GetTree(prefix)
 	if err != nil {
@@ -331,10 +355,14 @@ func syncServer(server int, uri string, desired map[string]string, o *options, p
 		maps.Copy(current, extra)
 	}
 
-	// Audit records are never compared or pruned, even inside -prefix.
-	if o.auditPrefix != "" {
+	// Audit records and lock keys are never compared or pruned, even
+	// when they are inside -prefix.
+	for _, own := range []string{o.auditPrefix, o.lockPrefix} {
+		if own == "" {
+			continue
+		}
 		for k := range current {
-			if _, wanted := desired[k]; !wanted && strings.HasPrefix(k, o.auditPrefix) {
+			if _, wanted := desired[k]; !wanted && strings.HasPrefix(k, own) {
 				delete(current, k)
 			}
 		}
@@ -591,4 +619,32 @@ func checkInput(desired map[string]string, origins map[string]config.Origin, str
 		}
 	}
 	return ok
+}
+
+// DefaultLockPrefix is used with -gitlab when -lock-prefix is not given.
+const DefaultLockPrefix = "file2consul/locks/"
+
+// takeLock takes the Consul lock for prefix: a shared read lock for a
+// dry run, an exclusive write lock otherwise.
+func takeLock(c *consul.Client, o *options, prefix string, log *slog.Logger) (*consul.Lock, error) {
+	dir := o.lockPrefix + strings.TrimSuffix(cmp.Or(prefix, "_root"), "/") + "/"
+	mode := consul.WriteLock
+	if o.dryRun {
+		mode = consul.ReadLock
+	}
+	who := cmp.Or(os.Getenv("GITLAB_USER_LOGIN"), os.Getenv("USER"))
+	if id := os.Getenv("CI_PIPELINE_ID"); id != "" {
+		who += " pipeline " + id
+	}
+	if job := os.Getenv("CI_JOB_URL"); job != "" {
+		who += " " + job
+	}
+	start := time.Now()
+	lock, err := c.AcquireLock(dir, mode, who, o.lockTimeout, func(h consul.Holder) {
+		log.Warn("waiting for Consul lock", "lock", dir, "want", mode.String(), "held", h.Mode, "by", h.Who, "since", h.Since)
+	})
+	if err == nil {
+		log.Debug("Consul lock acquired", "lock", dir, "mode", mode.String(), "waited", time.Since(start).Round(time.Millisecond))
+	}
+	return lock, err
 }
