@@ -175,3 +175,21 @@ func TestKeysOutsidePrefixRejected(t *testing.T) {
 		t.Fatalf("code=%d stderr=%q", code, stderr)
 	}
 }
+
+func TestGitLabOutput(t *testing.T) {
+	in := writeInput(t, "app/k=v\nno equals sign\n")
+	code, stdout, stderr := runCmd(t, "-in="+in, "-uri=NONE", "-gitlab")
+	if code != 0 {
+		t.Fatalf("code=%d stderr=%q", code, stderr)
+	}
+	// Info goes to the collapsed details section on stdout, at the end.
+	start := strings.Index(stdout, "section_start:")
+	if start < 0 || !strings.Contains(stdout[start:], "file2consul_details[collapsed=true]") ||
+		!strings.Contains(stdout[start:], `msg="input loaded"`) || !strings.Contains(stdout, "section_end:") {
+		t.Fatalf("stdout = %q", stdout)
+	}
+	// Warnings stay visible on stderr and are not in the details.
+	if !strings.Contains(stderr, "ignoring line") || strings.Contains(stdout, "ignoring line") || strings.Contains(stderr, "input loaded") {
+		t.Fatalf("stderr = %q stdout = %q", stderr, stdout)
+	}
+}

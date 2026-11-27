@@ -59,7 +59,7 @@ type options struct {
 	env, company, appName                               string
 	vars                                                varFlag
 	dryRun, verbose, printLines, selfInterpolate        bool
-	noColor, prune                                      bool
+	noColor, prune, gitlab                              bool
 }
 
 var errUsage = errors.New("usage")
@@ -90,6 +90,7 @@ func parseArgs(args []string, stderr io.Writer) (*options, error) {
 	fs.BoolVar(&o.verbose, "verbose", false, "debug logging")
 	fs.BoolVar(&o.printLines, "printlines", false, "log every input line")
 	fs.BoolVar(&o.noColor, "nocolor", false, "disable coloured diff output (NO_COLOR is honoured too)")
+	fs.BoolVar(&o.gitlab, "gitlab", false, "GitLab CI output: diff, plan, warnings and errors visible; info/debug logs in a collapsed section; colours on")
 	fs.StringVar(&o.cache, "cache", "", "deprecated and ignored")
 
 	if len(args) == 0 {
@@ -139,7 +140,24 @@ func run(args []string, stdout, stderr io.Writer) int {
 	if err != nil {
 		return 2
 	}
-	log := cli.NewLogger(stderr, o.verbose)
+	var gl *cli.GitLab
+	var log *slog.Logger
+	if o.gitlab {
+		// Info/debug logs are collected and shown at the end in a
+		// collapsed section; warnings and errors appear immediately.
+		gl = &cli.GitLab{W: stdout}
+		var details strings.Builder
+		log = cli.NewSplitLogger(stderr, &details, o.verbose)
+		defer func() {
+			if details.Len() > 0 {
+				gl.Start("file2consul_details", "Details: info/debug log", true)
+				io.WriteString(stdout, details.String())
+				gl.End("file2consul_details")
+			}
+		}()
+	} else {
+		log = cli.NewLogger(stderr, o.verbose)
+	}
 	if o.cache != "" {
 		log.Warn("-cache is deprecated and ignored; changes are computed against the live Consul state")
 	}
@@ -195,9 +213,20 @@ func run(args []string, stdout, stderr io.Writer) int {
 		return 0
 	}
 
-	printer := diff.NewPrinter(stdout, !o.noColor && cli.ColorEnabled(stdout))
+	color := !o.noColor && (cli.ColorEnabled(stdout) || (o.gitlab && os.Getenv("NO_COLOR") == ""))
+	printer := diff.NewPrinter(stdout, color)
 	ok := true
-	for _, uri := range strings.Split(o.uri, o.pathDelim) {
+	for i, uri := range strings.Split(o.uri, o.pathDelim) {
+		if gl != nil {
+			name := fmt.Sprintf("file2consul_consul_%d", i+1)
+			gl.Start(name, "Consul "+uri, false)
+			if !syncServer(uri, desired, o, printer, stdout, log) {
+				ok = false
+			}
+			gl.End(name)
+			continue
+		}
+		fmt.Fprintf(stdout, "\n=== %s ===\n", uri)
 		if !syncServer(uri, desired, o, printer, stdout, log) {
 			ok = false
 		}
@@ -226,7 +255,6 @@ func syncServer(uri string, desired map[string]string, o *options, p *diff.Print
 		return false
 	}
 
-	fmt.Fprintf(stdout, "\n=== %s ===\n", uri)
 	plan := buildPlan(desired, current, o.prune)
 	if !o.prune {
 		if extra := extraKeys(desired, current); len(extra) > 0 {

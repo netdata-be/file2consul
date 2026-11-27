@@ -52,6 +52,7 @@ Flag names are case-insensitive (`-ENV` and `-env` both work). Run `file2consul 
 | `-savereadable=file` | Also write the resulting keys/values, sorted by key, to this file (the name is interpolated). |
 | `-dc` | Consul datacenter. |
 | `-pathdelim` | Separator for `-in` and `-uri`. Default `::`. |
+| `-gitlab` | GitLab CI output, see [GitLab CI](#gitlab-ci). |
 | `-nocolor` | No colours in the diff (`NO_COLOR` is honoured too). |
 | `-verbose` | Debug logging. |
 | `-printlines` | Log every input line. |
@@ -97,6 +98,22 @@ No local cache file is used. For every server in `-URI`:
    * for large values (e.g. `@file` includes) only 3 lines of context around each change are shown
 3. **Bulk write**: only changed keys are sent through the transaction API (`PUT /v1/txn`), as many per request as Consul allows: 128 operations and 512 KiB (`txn_max_req_len`) by default. When a server answers 413 with a lower limit (older Consul allows 64 operations), that limit is used and the batch is split again. A value too large for a transaction is written with a single check-and-set `PUT /v1/kv/<key>`. Every write is a check-and-set on the `ModifyIndex` that was read, so a key changed by someone else during the run is not overwritten but reported as a conflict (exit code 1; re-run to apply).
 4. **Connection re-use**: one keep-alive HTTP client (HTTP/2 when the server offers it) is shared by all requests, so the TLS handshake happens once per server. The run ends with a log line `msg=done http_requests=N connections=M`.
+
+### GitLab CI
+
+With `-gitlab` the job log stays short: each Consul server gets its own section with the diff and the plan, warnings and errors are shown immediately, and info/debug logs are collected in a collapsed **Details** section at the end. Colours are enabled because GitLab renders them (`-nocolor` or `NO_COLOR` turn them off).
+
+```yaml
+consul-config:
+  image: ghcr.io/<owner>/file2consul:latest
+  variables:
+    CONSUL_HTTP_TOKEN: $CONSUL_TOKEN   # masked CI/CD variable
+  script:
+    - file2consul -gitlab -env=PROD -in=config/template::config/prod
+        -uri=https://consul.example.com -prefix=PROD/ -prune
+```
+
+Use `-dryrun` in merge request pipelines to review changes before they are applied.
 
 ### Pruning
 
