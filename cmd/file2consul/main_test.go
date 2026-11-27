@@ -2,6 +2,7 @@ package main
 
 import (
 	"bytes"
+	"net/http"
 	"os"
 	"path/filepath"
 	"strings"
@@ -323,5 +324,51 @@ func TestKeyNameChecksAreWarnings(t *testing.T) {
 	}
 	if code, _, _ := runCmd(t, "-in="+in, "-uri=NONE", "-strict"); code != 1 {
 		t.Fatalf("-strict: code=%d", code)
+	}
+}
+
+func TestVaultReferencesWithoutVault(t *testing.T) {
+	t.Setenv("VAULT_ADDR", "")
+	in := writeInput(t, "app/runner=#vaultPath secrets/namespaces/example-infra/jobs/runner/register\n")
+	code, _, stderr := runCmd(t, "-in="+in, "-uri=NONE")
+	if code != 0 || !strings.Contains(stderr, "level=WARN msg=\"Vault references not verified: VAULT_ADDR is not set\" count=1") {
+		t.Fatalf("code=%d stderr=%q", code, stderr)
+	}
+	if code, _, _ := runCmd(t, "-in="+in, "-uri=NONE", "-strict"); code != 1 {
+		t.Fatalf("-strict: code=%d", code)
+	}
+	if code, _, stderr := runCmd(t, "-in="+in, "-uri=NONE", "-vault-check=false"); code != 0 || strings.Contains(stderr, "Vault") {
+		t.Fatalf("-vault-check=false: code=%d stderr=%q", code, stderr)
+	}
+}
+
+// Integration: F2C_TEST_VAULT / F2C_TEST_VAULT_TOKEN, see internal/vault.
+func TestVaultReferencesIntegration(t *testing.T) {
+	addr := os.Getenv("F2C_TEST_VAULT")
+	if addr == "" {
+		t.Skip("F2C_TEST_VAULT not set")
+	}
+	token := os.Getenv("F2C_TEST_VAULT_TOKEN")
+	t.Setenv("VAULT_ADDR", addr)
+	t.Setenv("VAULT_TOKEN", token)
+	put := func(p, body string) {
+		req, _ := http.NewRequest(http.MethodPost, addr+p, strings.NewReader(body))
+		req.Header.Set("X-Vault-Token", token)
+		resp, err := http.DefaultClient.Do(req)
+		if err != nil {
+			t.Fatal(err)
+		}
+		resp.Body.Close()
+	}
+	put("/v1/sys/mounts/f2c-cmd", `{"type":"kv","options":{"version":"2"}}`) // 400 if it exists: fine
+	put("/v1/f2c-cmd/data/bootstrap/keycloak/service_account", `{"data":{"user":"x"}}`)
+	in := writeInput(t, "app/ok=#vaultSecret f2c-cmd/bootstrap/keycloak/service_account\n"+
+		"app/folder=#vaultPath f2c-cmd/bootstrap\n"+
+		"app/typo=#vaultSecret f2c-cmd/bootstrap/keycloak/service_acount\n")
+	code, stdout, stderr := runCmd(t, "-in="+in, "-uri=http://127.0.0.1:1")
+	if code != 1 || !strings.Contains(stderr, `msg="Vault reference does not exist" ref="#vaultSecret f2c-cmd/bootstrap/keycloak/service_acount"`) ||
+		!strings.Contains(stderr, "keys=app/typo") || !strings.Contains(stderr, "nothing written") || stdout != "" ||
+		strings.Contains(stderr, "app/ok") || strings.Contains(stderr, "app/folder") {
+		t.Fatalf("code=%d stdout=%q stderr=%q", code, stdout, stderr)
 	}
 }

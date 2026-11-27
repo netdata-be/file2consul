@@ -24,8 +24,17 @@ jobs:
         image: hashicorp/consul:2.1
         ports:
           - 8500:8500
+      vault:
+        # Dev server with a fixed root token, for the Vault reference checks.
+        image: hashicorp/vault:2.2
+        env:
+          VAULT_DEV_ROOT_TOKEN_ID: root
+        options: --cap-add=IPC_LOCK
+        ports:
+          - 8200:8200
     env:
       CONSUL: http://127.0.0.1:8500
+      VAULT: http://127.0.0.1:8200
     steps:
       - uses: actions/checkout@v7
 
@@ -51,9 +60,19 @@ jobs:
           done
           echo "Consul did not become ready"; exit 1
 
+      - name: Wait for Vault
+        run: |
+          for _ in $(seq 1 30); do
+            curl -sf "$VAULT/v1/sys/health" >/dev/null && exit 0
+            sleep 1
+          done
+          echo "Vault did not become ready"; exit 1
+
       - name: go test
         env:
           F2C_TEST_CONSUL: ${{ env.CONSUL }}
+          F2C_TEST_VAULT: ${{ env.VAULT }}
+          F2C_TEST_VAULT_TOKEN: root
         run: go test -race -count=1 ./...
 
       - name: Build

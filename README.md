@@ -46,6 +46,10 @@ Flag names are case-insensitive (`-ENV` and `-env` both work). Run `file2consul 
 | `-uri` | Consul server(s), separated by `-pathdelim`. Default `http://127.0.0.1:8500`. `NONE` loads and checks the input without contacting Consul. |
 | `-env`, `-company`, `-appname` | Values for `{env}`, `{company}`, `{appname}`. |
 | `-var name=value` | Any other interpolation variable; repeatable. |
+| `-vault-check` | Check `#vaultSecret` / `#vaultPath` references against Vault (default `true`; see [Vault references](#vault-references)). |
+| `-vault-role` | Vault JWT auth role, to log in with the GitLab ID token when `VAULT_TOKEN` is not set. |
+| `-vault-auth-path` | Mount path of the JWT auth method. Default `jwt`. |
+| `-vault-id-token-env` | Environment variable with the GitLab ID token. Default `VAULT_ID_TOKEN`. |
 | `-strict` | Treat input warnings (unresolved placeholders, invalid values) as errors: the run stops before anything is written. |
 | `-dryrun` | Show the diff but write nothing. |
 | `-prune` | Delete keys under `-prefix` that are not in the config. Requires `-prefix` to be a folder ending in `/`. See [Pruning](#pruning). |
@@ -104,6 +108,39 @@ An invalid value is an error: the run stops before anything is written.
 Words are split on `_`, `-`, `.` and camelCase, so `db_url`, `apiEndpoint` and `listen-addr` match, but `localhost` and `report` do not. `{env}`-style text, nginx configs, `a=b` lines and HTML (`<br>`) stay plain text.
 
 **Readable diffs.** Certificates are shown as a summary (subject, issuer, serial, validity, SANs, key type, SHA-256 fingerprint), so a renewal shows only the new serial, expiry date and fingerprint. Private keys are shown only by type and fingerprint, never their content. JWTs are shown as header and claims (with readable times), without the signature. Base64 values that decode to text (or to a certificate) are shown decoded. The header says so, e.g. `(shown as certificate summary)`; Consul always gets the value unchanged. The audit trail uses the same rendering.
+
+### Vault references
+
+Values can refer to Vault with a line starting with `#vaultSecret` or `#vaultPath`:
+
+```
+app/keycloak=#vaultSecret secrets/bootstrap/keycloak/service_account
+app/runner=#vaultPath secrets/namespaces/example-infra/jobs/runner/register
+```
+
+file2consul checks that each referenced path exists before anything is written:
+
+* `#vaultSecret` must be an existing secret (for KV v2: its current version is not deleted or destroyed);
+* `#vaultPath` may be a secret or a folder with secrets below it.
+
+A reference that does not exist is an **error**: the run stops and reports the key and file:line. A reference that cannot be checked (Vault not configured, no permission, not a KV engine, Vault unreachable) is a warning, an error with `-strict`. Every path is checked once per run.
+
+Secret values are never read: KV v2 is checked via the `metadata` endpoint, KV v1 via a `LIST` of the parent folder. The mount and KV version are found with `sys/internal/ui/mounts`, so no `sys/mounts` permission is needed. The token needs `read`/`list` on `<mount>/metadata/*` (KV v2) or `list` on the folders (KV v1).
+
+Connection settings come from the usual Vault variables: `VAULT_ADDR` (required), `VAULT_TOKEN`, `VAULT_NAMESPACE`, `VAULT_CACERT`. Without `VAULT_TOKEN`, file2consul logs in with the GitLab job's ID token via the JWT auth method:
+
+```yaml
+consul-plan:
+  id_tokens:
+    VAULT_ID_TOKEN:
+      aud: https://vault.example.com
+  variables:
+    VAULT_ADDR: https://vault.example.com
+  script:
+    - file2consul $F2C_ARGS -dryrun -vault-role=file2consul
+```
+
+The Vault role (`auth/jwt/role/file2consul`) should bind the project and branch claims and grant only the metadata read policy above. `-vault-check=false` turns the check off.
 
 **Input errors stop the run.** A missing input path, an unreadable file or a missing `@include` file is reported and nothing is written to Consul. Lines without `=` are ignored with one warning per file.
 

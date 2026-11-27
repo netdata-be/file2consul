@@ -22,6 +22,7 @@ import (
 	"github.com/netdata-be/file2consul/internal/consul"
 	"github.com/netdata-be/file2consul/internal/diff"
 	"github.com/netdata-be/file2consul/internal/values"
+	"github.com/netdata-be/file2consul/internal/vault"
 )
 
 const usageHeader = `Usage: file2consul -in=<paths> [flags]
@@ -82,6 +83,8 @@ type options struct {
 	exclude                                             listFlag
 	dryRun, verbose, printLines, selfInterpolate        bool
 	strict                                              bool
+	vaultCheck                                          bool
+	vaultRole, vaultAuthPath, vaultIDTokenEnv           string
 	noColor, prune, gitlab                              bool
 	context                                             int
 	auditPrefix, auditKeepText                          string
@@ -122,6 +125,10 @@ func parseArgs(args []string, stderr io.Writer) (*options, error) {
 	fs.Var(o.vars, "var", "interpolation variable `name=value` (repeatable)")
 	fs.Var(&o.exclude, "exclude", "glob `pattern` for files to skip in input directories, e.g. '*.md' (repeatable or comma-separated)")
 	fs.BoolVar(&o.dryRun, "dryrun", false, "show the changes but do not write to Consul")
+	fs.BoolVar(&o.vaultCheck, "vault-check", true, "check that #vaultSecret/#vaultPath references in values exist in Vault (VAULT_ADDR, VAULT_TOKEN or -vault-role)")
+	fs.StringVar(&o.vaultRole, "vault-role", "", "Vault JWT auth role for logging in with the GitLab ID token when VAULT_TOKEN is not set")
+	fs.StringVar(&o.vaultAuthPath, "vault-auth-path", "jwt", "mount path of the Vault JWT auth method")
+	fs.StringVar(&o.vaultIDTokenEnv, "vault-id-token-env", "VAULT_ID_TOKEN", "environment variable holding the GitLab ID token (id_tokens)")
 	fs.BoolVar(&o.strict, "strict", false, "treat input warnings (unresolved {placeholders}, suspicious values) as errors: nothing is written")
 	fs.BoolVar(&o.prune, "prune", false, "delete keys under -prefix that are not in the config (requires -prefix)")
 	fs.BoolVar(&o.selfInterpolate, "selfinterpolate", false, "also use the loaded properties as variables (after inheritance)")
@@ -272,7 +279,7 @@ func run(args []string, stdout, stderr io.Writer) int {
 	if o.selfInterpolate {
 		desired = config.SelfInterpolate(desired, vars)
 	}
-	if !checkInput(desired, loader.Origins, o.strict, log) {
+	if !checkInput(desired, loader.Origins, o.strict, log) || (o.vaultCheck && !checkVault(desired, loader.Origins, o, log)) {
 		log.Error("input check failed; nothing written to Consul")
 		return 1
 	}
@@ -694,4 +701,60 @@ func planSummary(n map[changeKind]int, total int, prune bool) string {
 		s += fmt.Sprintf(", %d to delete", n[kindDelete])
 	}
 	return s
+}
+
+// checkVault verifies that every #vaultSecret / #vaultPath reference in
+// the values exists in Vault. A missing secret or path is an error; a
+// reference that cannot be checked (no Vault configured, no permission,
+// not a KV engine) is a warning, an error with -strict.
+func checkVault(desired map[string]string, origins map[string]config.Origin, o *options, log *slog.Logger) bool {
+	usedBy := map[vault.Ref][]string{}
+	var refs []vault.Ref
+	for _, k := range slices.Sorted(maps.Keys(desired)) {
+		for _, r := range vault.Refs(desired[k]) {
+			if _, seen := usedBy[r]; !seen {
+				refs = append(refs, r)
+			}
+			usedBy[r] = append(usedBy[r], k)
+		}
+	}
+	if len(refs) == 0 {
+		return true
+	}
+	ok := true
+	warn := func(msg string, args ...any) {
+		if o.strict {
+			log.Error(msg, args...)
+			ok = false
+		} else {
+			log.Warn(msg, args...)
+		}
+	}
+	client, err := vault.FromEnv(vault.Config{Role: o.vaultRole, AuthPath: o.vaultAuthPath, IDTokenEnv: o.vaultIDTokenEnv})
+	switch {
+	case err != nil:
+		warn("Vault references not verified", "count", len(refs), "error", err)
+		return ok
+	case client == nil:
+		warn("Vault references not verified: VAULT_ADDR is not set", "count", len(refs))
+		return ok
+	}
+	verified := 0
+	for _, r := range refs {
+		res := client.Check(r)
+		keys := usedBy[r]
+		args := []any{"ref", string(r.Kind) + " " + r.Path, "detail", res.Detail, "keys", strings.Join(keys, ","), "defined_at", origins[keys[0]].String()}
+		switch res.Status {
+		case vault.Missing:
+			log.Error("Vault reference does not exist", args...)
+			ok = false
+		case vault.Unknown:
+			warn("Vault reference could not be checked", args...)
+		default:
+			verified++
+			log.Debug("Vault reference exists", args...)
+		}
+	}
+	log.Info("Vault references checked", "references", len(refs), "verified", verified)
+	return ok
 }
