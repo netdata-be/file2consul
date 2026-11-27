@@ -212,13 +212,15 @@ type Op struct {
 	Value  string
 	Index  uint64
 	Delete bool
+	Force  bool // with Delete: delete without check-and-set
 }
 
 // Result summarises the outcome of WriteCAS.
 type Result struct {
-	Written   []string          // keys successfully written or deleted
-	Conflicts map[string]string // key -> reason (CAS mismatch, ...)
-	Requests  int               // number of HTTP requests sent
+	Written     []string          // keys successfully written or deleted
+	Conflicts   map[string]string // key -> reason (CAS mismatch, ...)
+	Requests    int               // number of HTTP requests sent
+	ModifyIndex map[string]uint64 // new ModifyIndex of written keys, when Consul returns it
 }
 
 type txnKV struct {
@@ -243,6 +245,10 @@ type txnResponse struct {
 const conflictHint = " (changed in Consul while running; re-run to apply)"
 
 func encodeOp(op Op) []byte {
+	if op.Delete && op.Force {
+		b, _ := json.Marshal(txnOp{KV: txnKV{Verb: "delete", Key: op.Key}})
+		return b
+	}
 	if op.Delete {
 		b, _ := json.Marshal(txnOp{KV: txnKV{Verb: "delete-cas", Key: op.Key, Index: op.Index}})
 		return b
@@ -266,7 +272,7 @@ func encodeOp(op Op) []byte {
 // too large for any transaction is written with a single check-and-set
 // KV PUT instead.
 func (c *Client) WriteCAS(items []Op) (*Result, error) {
-	res := &Result{Conflicts: make(map[string]string)}
+	res := &Result{Conflicts: make(map[string]string), ModifyIndex: make(map[string]uint64)}
 	encoded := make([][]byte, len(items))
 	for i, it := range items {
 		encoded[i] = encodeOp(it)
@@ -348,6 +354,21 @@ func (c *Client) writeBatch(batch []Op, encoded [][]byte, res *Result, retry boo
 		for _, it := range batch {
 			res.Written = append(res.Written, it.Key)
 		}
+		var ok struct {
+			Results []struct {
+				KV *struct {
+					Key         string
+					ModifyIndex uint64
+				}
+			}
+		}
+		if json.Unmarshal(body, &ok) == nil {
+			for _, r := range ok.Results {
+				if r.KV != nil {
+					res.ModifyIndex[r.KV.Key] = r.KV.ModifyIndex
+				}
+			}
+		}
 		return false, nil
 	case http.StatusRequestEntityTooLarge:
 		if c.adoptLimit(string(body)) {
@@ -412,6 +433,39 @@ func (c *Client) putSingle(op Op, res *Result) error {
 		return nil
 	}
 	res.Written = append(res.Written, op.Key)
+	return nil
+}
+
+// ListKeys returns the key names below prefix (GET /v1/kv/<prefix>?keys).
+func (c *Client) ListKeys(prefix string) ([]string, error) {
+	q := url.Values{}
+	q.Set("keys", "true")
+	status, _, body, err := c.do("GET", "/v1/kv/"+escapeKeyPath(prefix), q, nil)
+	if err != nil {
+		return nil, err
+	}
+	if status == http.StatusNotFound {
+		return nil, nil
+	}
+	if status != http.StatusOK {
+		return nil, fmt.Errorf("GET kv keys prefix=%q status=%d body=%s", prefix, status, strings.TrimSpace(string(body)))
+	}
+	var keys []string
+	if err := json.Unmarshal(body, &keys); err != nil {
+		return nil, fmt.Errorf("decode keys prefix=%q: %v", prefix, err)
+	}
+	return keys, nil
+}
+
+// Create writes a new key; it fails with an error if the key exists.
+func (c *Client) Create(key string, value string) error {
+	res := &Result{Conflicts: make(map[string]string)}
+	if err := c.putSingle(Op{Key: key, Value: value, Index: 0}, res); err != nil {
+		return err
+	}
+	if len(res.Conflicts) > 0 {
+		return fmt.Errorf("key %q already exists", key)
+	}
 	return nil
 }
 

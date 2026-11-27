@@ -61,6 +61,8 @@ type options struct {
 	dryRun, verbose, printLines, selfInterpolate        bool
 	noColor, prune, gitlab                              bool
 	context                                             int
+	auditPrefix, auditKeepText                          string
+	auditKeep                                           time.Duration
 }
 
 var (
@@ -94,6 +96,8 @@ func parseArgs(args []string, stderr io.Writer) (*options, error) {
 	fs.BoolVar(&o.verbose, "verbose", false, "debug logging")
 	fs.BoolVar(&o.printLines, "printlines", false, "log every input line")
 	fs.BoolVar(&o.noColor, "nocolor", false, "disable coloured diff output (NO_COLOR is honoured too)")
+	fs.StringVar(&o.auditPrefix, "audit-prefix", "", "write an audit record (user, time, pipeline, changed keys) under this Consul prefix for every run that changes something; default with -gitlab: "+DefaultAuditPrefix+", NONE = off")
+	fs.StringVar(&o.auditKeepText, "audit-keep", "", "delete audit records older than this, e.g. 90d or 12h (default: keep all)")
 	fs.IntVar(&o.context, "context", diff.DefaultContext, "unchanged lines shown around each change in multi-line values")
 	fs.BoolVar(&o.gitlab, "gitlab", false, "GitLab CI output: diff, plan, warnings and errors visible; info/debug logs in a collapsed section; colours on")
 	fs.StringVar(&o.cache, "cache", "", "deprecated and ignored")
@@ -130,6 +134,23 @@ func parseArgs(args []string, stderr io.Writer) (*options, error) {
 		fmt.Fprintln(stderr, "-prune requires -prefix to be a folder ending in \"/\" (e.g. -prefix=PROD/); refusing to prune the whole KV store or sibling keys")
 		return nil, errUsage
 	}
+	auditPrefixSet := false
+	fs.Visit(func(f *flag.Flag) { auditPrefixSet = auditPrefixSet || f.Name == "audit-prefix" })
+	switch {
+	case strings.EqualFold(o.auditPrefix, "NONE"):
+		o.auditPrefix = ""
+	case !auditPrefixSet && o.gitlab:
+		o.auditPrefix = DefaultAuditPrefix
+	}
+	if o.auditPrefix != "" && !strings.HasSuffix(o.auditPrefix, "/") {
+		o.auditPrefix += "/"
+	}
+	keep, err := parseRetention(o.auditKeepText)
+	if err != nil {
+		fmt.Fprintln(stderr, "-audit-keep:", err)
+		return nil, errUsage
+	}
+	o.auditKeep = keep
 	if o.saveReadable == "NONE" {
 		o.saveReadable = ""
 	}
@@ -216,18 +237,24 @@ func run(args []string, stdout, stderr io.Writer) int {
 	printer := diff.NewPrinter(stdout, color)
 	printer.Context = max(o.context, 0)
 	ok := true
-	for i, uri := range strings.Split(o.uri, o.pathDelim) {
+	uris := strings.Split(o.uri, o.pathDelim)
+	for i, uri := range uris {
+		if len(uris) == 1 {
+			// One server: no header, the output is about that server.
+			ok = syncServer(i, uri, desired, o, printer, stdout, log)
+			continue
+		}
 		if gl != nil {
 			name := fmt.Sprintf("file2consul_consul_%d", i+1)
 			gl.Start(name, "Consul "+uri, false)
-			if !syncServer(uri, desired, o, printer, stdout, log) {
+			if !syncServer(i, uri, desired, o, printer, stdout, log) {
 				ok = false
 			}
 			gl.End(name)
 			continue
 		}
 		fmt.Fprintf(stdout, "\n=== %s ===\n", uri)
-		if !syncServer(uri, desired, o, printer, stdout, log) {
+		if !syncServer(i, uri, desired, o, printer, stdout, log) {
 			ok = false
 		}
 	}
@@ -241,7 +268,7 @@ func run(args []string, stdout, stderr io.Writer) int {
 
 // syncServer reads the current state of one Consul server, prints the
 // diff and writes the changes. Returns false on any error.
-func syncServer(uri string, desired map[string]string, o *options, p *diff.Printer, stdout io.Writer, log *slog.Logger) bool {
+func syncServer(server int, uri string, desired map[string]string, o *options, p *diff.Printer, stdout io.Writer, log *slog.Logger) bool {
 	log = log.With("consul", uri)
 	client := consul.NewClient(uri, o.dc)
 	prefix := o.prefix
@@ -264,6 +291,15 @@ func syncServer(uri string, desired map[string]string, o *options, p *diff.Print
 			return false
 		}
 		maps.Copy(current, extra)
+	}
+
+	// Audit records are never compared or pruned, even inside -prefix.
+	if o.auditPrefix != "" {
+		for k := range current {
+			if _, wanted := desired[k]; !wanted && strings.HasPrefix(k, o.auditPrefix) {
+				delete(current, k)
+			}
+		}
 	}
 
 	plan := buildPlan(desired, current, prefix, o.prune)
@@ -324,12 +360,16 @@ func syncServer(uri string, desired map[string]string, o *options, p *diff.Print
 	switch {
 	case len(ops) == 0:
 		fmt.Fprintln(stdout, "NOTE: Consul is up to date, nothing to write")
+		if !o.dryRun {
+			cleanupAuditRecords(client, o, log)
+		}
 		return true
 	case o.dryRun:
-		fmt.Fprintln(stdout, "NOTE: -dryrun specified, nothing written")
+		p.Notice("NOTE: -dryrun specified, nothing written")
 		return true
 	}
 
+	now := time.Now()
 	res, err := client.WriteCAS(ops)
 	ok := err == nil
 	if res != nil {
@@ -342,5 +382,28 @@ func syncServer(uri string, desired map[string]string, o *options, p *diff.Print
 	if err != nil {
 		log.Error("writing failed", "error", err)
 	}
+	if o.auditPrefix != "" && res != nil && len(res.Written)+len(res.Conflicts) > 0 {
+		key, err := writeAudit(client, o.auditPrefix, now, server, buildAuditRecord(now, uri, prefix, o.env, plan, res))
+		if err != nil {
+			log.Error("writing audit record failed", "prefix", o.auditPrefix, "error", err)
+			ok = false
+		} else {
+			fmt.Fprintf(stdout, "Audit record: %s\n", key)
+		}
+	}
+	cleanupAuditRecords(client, o, log)
 	return ok
+}
+
+// cleanupAuditRecords applies -audit-keep. Failures are only warned about.
+func cleanupAuditRecords(c *consul.Client, o *options, log *slog.Logger) {
+	if o.auditPrefix == "" || o.auditKeep == 0 {
+		return
+	}
+	n, err := cleanupAudit(c, o.auditPrefix, o.auditKeep, time.Now())
+	if err != nil {
+		log.Warn("cleaning up old audit records failed", "prefix", o.auditPrefix, "error", err)
+		return
+	}
+	log.Debug("old audit records deleted", "count", n, "older_than", o.auditKeepText)
 }

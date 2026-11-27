@@ -16,6 +16,7 @@ const (
 	colRedHL   = "\x1b[38;5;15;48;5;88m" // white on dark red: removed words
 	colGreenHL = "\x1b[38;5;15;48;5;28m" // white on dark green: added words
 	colReset   = "\x1b[0m"
+	colNotice  = "\x1b[30;43m" // black on yellow: notices such as dry run
 
 	// DefaultContext is the number of unchanged lines shown around each
 	// change; the rest is folded into "N unchanged context lines".
@@ -55,6 +56,11 @@ func (d *Printer) Removed(key string, val string, note string) {
 		}
 		fmt.Fprintln(d.Out, d.c(colRed, "    - "+l))
 	}
+}
+
+// Notice prints a line that must stand out (black on yellow).
+func (d *Printer) Notice(s string) {
+	fmt.Fprintln(d.Out, d.c(colNotice, s))
 }
 
 // PruneSummary prints the list of keys that will be deleted.

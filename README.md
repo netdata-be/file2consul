@@ -52,7 +52,9 @@ Flag names are case-insensitive (`-ENV` and `-env` both work). Run `file2consul 
 | `-savereadable=file` | Also write the resulting keys/values, sorted by key, to this file (the name is interpolated). |
 | `-dc` | Consul datacenter. |
 | `-pathdelim` | Separator for `-in` and `-uri`. Default `::`. |
-| `-gitlab` | GitLab CI output, see [GitLab CI](#gitlab-ci). |
+| `-gitlab` | GitLab CI output, see [GitLab CI](#gitlab-ci). Also enables audit records. |
+| `-audit-prefix` | Write an [audit record](#audit-records) under this Consul prefix for every run that changes something. Default with `-gitlab`: `file2consul/audit/`; `NONE` turns it off. |
+| `-audit-keep` | Delete audit records older than this, e.g. `90d` or `12h`. Default: keep all. |
 | `-context=N` | Unchanged lines shown around each change in multi-line values (default 0). |
 | `-nocolor` | No colours in the diff (`NO_COLOR` is honoured too). |
 | `-verbose` | Debug logging. |
@@ -103,7 +105,7 @@ No local cache file is used. For every server in `-URI`:
 
 ### GitLab CI
 
-With `-gitlab` the job log stays short: each Consul server gets its own section with the diff and the plan, warnings and errors are shown immediately, and info/debug logs are collected in a collapsed **Details** section at the end. Colours are enabled because GitLab renders them (`-nocolor` or `NO_COLOR` turn them off).
+With `-gitlab` the job log stays short: the diff and the plan are shown (with several `-uri` servers, one section per server), warnings and errors are shown immediately, `-dryrun` is marked with a yellow notice, and info/debug logs are collected in a collapsed **Details** section at the end. Colours are enabled because GitLab renders them (`-nocolor` or `NO_COLOR` turn them off).
 
 ```yaml
 consul-config:
@@ -116,6 +118,36 @@ consul-config:
 ```
 
 Use `-dryrun` in merge request pipelines to review changes before they are applied.
+
+### Audit records
+
+Consul does not record who changed a key. With `-gitlab` (or an explicit `-audit-prefix`) file2consul writes one JSON record per run and Consul server that changed something, e.g. `file2consul/audit/2026-11-27T15-40-51.287Z_job98765_0`:
+
+```json
+{
+  "time": "2026-11-27T15:40:51Z",
+  "user": "jdoe",
+  "tool": "file2consul 1.0.2",
+  "consul": "http://consul.service.consul:8500",
+  "prefix": "customers/acme/platform/config/uat/",
+  "env": "uat",
+  "project": "acme/config", "commit": "97847be…", "ref": "main",
+  "pipeline": "https://gitlab…/pipelines/1234", "job": "https://gitlab…/jobs/98765",
+  "summary": {"config changed": 1, "drift restored": 1},
+  "changes": [
+    {"key": "customers/…/uat/customer", "action": "config changed", "result": "written", "modify_index": 61012488},
+    {"key": "infra-base-path-uat", "action": "drift restored", "result": "written", "modify_index": 130126017}
+  ]
+}
+```
+
+* `user` is `GITLAB_USER_LOGIN`: whoever started the pipeline (for a merge, the person who merged; for a schedule, its owner). Outside GitLab it is `$USER`.
+* Values are never stored (they may be secrets); they are in Git and in the job log.
+* `modify_index` is the key's new `ModifyIndex`, so "who last changed key X" is the record whose change matches the key's current `ModifyIndex`.
+* For drift, the record shows who restored the key, not who made the manual edit.
+* The record is written right after the changes. If that fails, the run exits 1.
+* Audit records are never compared or pruned, also when they are under `-prefix`. The Consul token needs write access to the audit prefix.
+* `-audit-keep=90d` deletes older records; by default all records are kept.
 
 ### Pruning
 
