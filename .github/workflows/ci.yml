@@ -75,6 +75,11 @@ jobs:
           bin/file2consul "${args[@]}" | tee run3.log
           grep -q "DRIFT" run3.log
           test "$(curl -sf "$CONSUL/v1/kv/PROD/main-db-server?raw")" = "server1-oracle.PROD.ABC.com"
+          # -prune deletes keys under the prefix that are not in the config.
+          curl -sf -X PUT --data 'stale' "$CONSUL/v1/kv/PROD/stale-key" >/dev/null
+          bin/file2consul "${args[@]}" -prune -prefix=PROD/ | tee run4.log
+          grep -q "PRUNE" run4.log
+          test "$(curl -s -o /dev/null -w '%{http_code}' "$CONSUL/v1/kv/PROD/stale-key")" = "404"
 
   docker:
     name: Docker image
