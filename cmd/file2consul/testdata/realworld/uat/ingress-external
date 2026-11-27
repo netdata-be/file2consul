@@ -1,0 +1,4 @@
+{path}/ingress-external/applications/trusted_ips=["10.67.0.205", "10.67.0.206"]
+{path}/ingress-external/gateways/trusted_ips=["10.67.0.207", "10.67.0.208"]
+{path}/prometheus/service/remote_read_url=prometheus-adapter.service.{env}.consul
+infra-base-path-{env}=#includeConsulKey {path}

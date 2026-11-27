@@ -447,3 +447,34 @@ func TestPruneDryRunFlags(t *testing.T) {
 		}
 	}
 }
+
+// Regression test for false positives reported on real configuration:
+// every value form in testdata/realworld must load and pass all checks
+// without a single warning or error. Add new false positives there.
+func TestRealWorldConfigHasNoWarnings(t *testing.T) {
+	t.Setenv("VAULT_ADDR", "")
+	out := filepath.Join(t.TempDir(), "out.txt")
+	code, stdout, stderr := runCmd(t, "-in=testdata/realworld/common::testdata/realworld/uat",
+		"-env=uat", "-var", "path=customers/acme/iot/config/uat", "-uri=NONE", "-strict", "-savereadable="+out)
+	if code != 0 || strings.Contains(stderr, "level=WARN") || strings.Contains(stderr, "level=ERROR") {
+		t.Fatalf("code=%d\nstdout=%s\nstderr=%s", code, stdout, stderr)
+	}
+	got, err := os.ReadFile(out)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, want := range []string{
+		"customers/acme/iot/config/uat/ingress-external/applications/trusted_ips=[\"10.67.0.205\", \"10.67.0.206\"]\n",
+		"customers/acme/iot/config/uat/gateway/service/context_broker_endpoint=\n",
+		"exclude_ips=[\"8.8.8.8\", \"1.2.3.4\"]\n",
+		"app/db/host=db.uat.example.com\n",
+		"customers/acme/iot/config/uat/s3/ca=-----BEGIN CERTIFICATE-----",
+	} {
+		if !strings.Contains(string(got), want) {
+			t.Errorf("missing %q in:\n%s", want, got)
+		}
+	}
+	if strings.Contains(string(got), "gateway/service/agents") || strings.Contains(string(got), "s3_trusted_ca.pem=") {
+		t.Errorf("commented key or include target loaded:\n%s", got)
+	}
+}
