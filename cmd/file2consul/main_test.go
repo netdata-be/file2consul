@@ -193,3 +193,10 @@ func TestGitLabOutput(t *testing.T) {
 		t.Fatalf("stderr = %q stdout = %q", stderr, stdout)
 	}
 }
+
+func TestVersionFlag(t *testing.T) {
+	code, stdout, _ := runCmd(t, "-version")
+	if code != 0 || stdout != "file2consul dev\n" {
+		t.Fatalf("code=%d stdout=%q", code, stdout)
+	}
+}

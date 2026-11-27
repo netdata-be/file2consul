@@ -34,7 +34,10 @@ type options struct {
 	verbose                  bool
 }
 
-var errUsage = errors.New("usage")
+var (
+	errUsage   = errors.New("usage")
+	errVersion = errors.New("version printed")
+)
 
 func parseArgs(args []string, stderr io.Writer) (*options, error) {
 	o := &options{}
@@ -53,6 +56,8 @@ func parseArgs(args []string, stderr io.Writer) (*options, error) {
 	fs.BoolVar(&o.urlEncode, "urlencode", false, "URL-encode values (takes precedence over -b64)")
 	fs.BoolVar(&o.verbose, "verbose", false, "debug logging")
 
+	showVersion := fs.Bool("version", false, "print the version and exit")
+
 	if len(args) == 0 {
 		fs.Usage()
 		return nil, errUsage
@@ -66,6 +71,9 @@ func parseArgs(args []string, stderr io.Writer) (*options, error) {
 	if fs.NArg() > 0 {
 		fmt.Fprintf(stderr, "unexpected argument %q (flags must start with -)\n", fs.Arg(0))
 		return nil, errUsage
+	}
+	if *showVersion {
+		return nil, errVersion
 	}
 	if o.out == "" {
 		fmt.Fprintln(stderr, "-out is required")
@@ -83,6 +91,10 @@ func main() {
 
 func run(args []string, stderr io.Writer) int {
 	o, err := parseArgs(args, stderr)
+	if errors.Is(err, errVersion) {
+		fmt.Fprintln(os.Stdout, "consul2file", cli.Version())
+		return 0
+	}
 	if errors.Is(err, flag.ErrHelp) {
 		return 0
 	}

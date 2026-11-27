@@ -56,6 +56,7 @@ Flag names are case-insensitive (`-ENV` and `-env` both work). Run `file2consul 
 | `-nocolor` | No colours in the diff (`NO_COLOR` is honoured too). |
 | `-verbose` | Debug logging. |
 | `-printlines` | Log every input line. |
+| `-version` | Print the version and exit. |
 | `-cache` | Deprecated, ignored. |
 
 The Consul token is read from `CONSUL_HTTP_TOKEN`.
@@ -228,12 +229,13 @@ git clone https://github.com/netdata-be/file2consul.git
 
 * Build all executables into the current directory with `go build -o . ./cmd/...` (or run [makeGO.sh](makeGO.sh) on Linux/macOS, [makeGO.bat](makeGO.bat) on Windows). This produces `file2consul` and `consul2file` (`.exe` on Windows).
 * Or install directly: `go install github.com/netdata-be/file2consul/cmd/file2consul@latest`
+* `file2consul -version` prints the version the binary was built from.
 * Run the tests with `go test ./...`. The Consul integration test runs only when `F2C_TEST_CONSUL` points at a Consul server, e.g. `F2C_TEST_CONSUL=http://127.0.0.1:8500 go test ./...` against `consul agent -dev`.
 * The file2Consule [executable](http://www.linfo.org/executable.html) can be copied to any location in the [search PATH](http://www.linfo.org/path_env_var.html).  It will always look for files relative to the [current working directory](http://www.informit.com/articles/article.aspx?p=2468330&seqNum=15) unless the paths specified on the command line are [absolute paths](https://www.linux.com/blog/absolute-path-vs-relative-path-linuxunix).   We generally leave our in the same directory where we downloaded the repository to make it easy access our sample input files.
 
 #### Docker
 
-CI publishes a multi-arch image (linux/amd64, linux/arm64) to the GitHub Container Registry on every push to `master` (`latest`, `master`, `sha-…`) and for `v*` tags (`1.2.3`, `1.2`). It contains `file2consul` and `consul2file` in `/bin`.
+CI publishes a multi-arch image (linux/amd64, linux/arm64) to the GitHub Container Registry on every push to `master` (`latest`, `master`, `sha-…`) and for `v*` tags (`1.2.3`, `1.2`, `1`). It contains `file2consul` and `consul2file` in `/bin`.
 
 ```sh
 docker run --rm -v "$PWD/data:/data" -w / -e CONSUL_HTTP_TOKEN \

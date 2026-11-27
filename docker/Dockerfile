@@ -16,6 +16,7 @@ FROM --platform=$BUILDPLATFORM ${REGISTRY}/golang:${GO_VERSION}-alpine${ALPINE_V
 
 ARG TARGETOS
 ARG TARGETARCH
+ARG VERSION=dev
 ENV CGO_ENABLED=0 GOTOOLCHAIN=local
 
 WORKDIR /src
@@ -26,7 +27,9 @@ COPY cmd/ cmd/
 COPY internal/ internal/
 RUN --mount=type=cache,target=/root/.cache/go-build \
     GOOS=$TARGETOS GOARCH=$TARGETARCH \
-    go build -trimpath -ldflags="-s -w" -o /out/ ./cmd/...
+    go build -trimpath \
+      -ldflags="-s -w -X github.com/netdata-be/file2consul/internal/cli.version=${VERSION}" \
+      -o /out/ ./cmd/...
 
 # ----------------------------------------------------------------
 # Final image

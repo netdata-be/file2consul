@@ -62,7 +62,10 @@ type options struct {
 	noColor, prune, gitlab                              bool
 }
 
-var errUsage = errors.New("usage")
+var (
+	errUsage   = errors.New("usage")
+	errVersion = errors.New("version printed")
+)
 
 // parseArgs parses the command line. It returns flag.ErrHelp for -h and
 // errUsage for any other usage error (already reported on stderr).
@@ -93,6 +96,8 @@ func parseArgs(args []string, stderr io.Writer) (*options, error) {
 	fs.BoolVar(&o.gitlab, "gitlab", false, "GitLab CI output: diff, plan, warnings and errors visible; info/debug logs in a collapsed section; colours on")
 	fs.StringVar(&o.cache, "cache", "", "deprecated and ignored")
 
+	showVersion := fs.Bool("version", false, "print the version and exit")
+
 	if len(args) == 0 {
 		fs.Usage()
 		return nil, errUsage
@@ -109,6 +114,9 @@ func parseArgs(args []string, stderr io.Writer) (*options, error) {
 	if fs.NArg() > 0 {
 		fmt.Fprintf(stderr, "unexpected argument %q (flags must start with -)\n", fs.Arg(0))
 		return nil, errUsage
+	}
+	if *showVersion {
+		return nil, errVersion
 	}
 	if o.in == "" {
 		fmt.Fprintln(stderr, "-in is required")
@@ -134,6 +142,10 @@ func main() {
 // 0 success, 1 failure, 2 usage error.
 func run(args []string, stdout, stderr io.Writer) int {
 	o, err := parseArgs(args, stderr)
+	if errors.Is(err, errVersion) {
+		fmt.Fprintln(stdout, "file2consul", cli.Version())
+		return 0
+	}
 	if errors.Is(err, flag.ErrHelp) {
 		return 0
 	}
