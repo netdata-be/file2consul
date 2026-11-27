@@ -15,10 +15,10 @@ import (
 	"strings"
 	"time"
 
-	"github.com/joeatbayes/file2consul/internal/cli"
-	"github.com/joeatbayes/file2consul/internal/config"
-	"github.com/joeatbayes/file2consul/internal/consul"
-	"github.com/joeatbayes/file2consul/internal/diff"
+	"github.com/netdata-be/file2consul/internal/cli"
+	"github.com/netdata-be/file2consul/internal/config"
+	"github.com/netdata-be/file2consul/internal/consul"
+	"github.com/netdata-be/file2consul/internal/diff"
 )
 
 const usageHeader = `Usage: file2consul -in=<paths> [flags]

@@ -11,9 +11,9 @@ import (
 	"os"
 	"slices"
 
-	"github.com/joeatbayes/file2consul/internal/cli"
-	"github.com/joeatbayes/file2consul/internal/config"
-	"github.com/joeatbayes/file2consul/internal/consul"
+	"github.com/netdata-be/file2consul/internal/cli"
+	"github.com/netdata-be/file2consul/internal/config"
+	"github.com/netdata-be/file2consul/internal/consul"
 )
 
 const usageHeader = `Usage: consul2file -out=<file> [flags]

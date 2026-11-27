@@ -7,7 +7,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/joeatbayes/file2consul/internal/consul"
+	"github.com/netdata-be/file2consul/internal/consul"
 )
 
 func runCmd(t *testing.T, args ...string) (code int, stdout, stderr string) {

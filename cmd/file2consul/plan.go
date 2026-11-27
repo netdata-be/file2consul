@@ -5,7 +5,7 @@ import (
 	"slices"
 	"strings"
 
-	"github.com/joeatbayes/file2consul/internal/consul"
+	"github.com/netdata-be/file2consul/internal/consul"
 )
 
 type changeKind int

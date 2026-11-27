@@ -105,7 +105,7 @@ With `-gitlab` the job log stays short: each Consul server gets its own section 
 
 ```yaml
 consul-config:
-  image: ghcr.io/<owner>/file2consul:latest
+  image: ghcr.io/netdata-be/file2consul:latest
   variables:
     CONSUL_HTTP_TOKEN: $CONSUL_TOKEN   # masked CI/CD variable
   script:
@@ -210,7 +210,7 @@ This software has been tested to build on Windows10,  Ubuntu,  MacOS. It should 
 
 #### Prebuilt Binaries Download
 
-* [Prebuilt binaries from  file2consul wiki](https://raw.githubusercontent.com/wiki/joeatbayes/file2consul/builds/most-recent/README.md)
+* Docker image: `ghcr.io/netdata-be/file2consul` (see [Docker](#docker))
 
   We moved the binaries out of the main repository because they were consuming a lot of space due to frequent updates.   We will now place builds when strategic features are completed in the pre-built binaries folder.   You can also build your own as described below.
 
@@ -221,13 +221,13 @@ This software has been tested to build on Windows10,  Ubuntu,  MacOS. It should 
 * Download the repository  using GIT  from command line
 
 ```sh
-git clone https://github.com/joeatbayes/file2consul.git
+git clone https://github.com/netdata-be/file2consul.git
 ```
 
-* To Download using your browser, open the following URI  https://github.com/joeatbayes/file2consul/archive/master.zip   Once downloaded save in your desired directory and unzip.    You will need to be able to open a shell at that directory
+* To Download using your browser, open the following URI  https://github.com/netdata-be/file2consul/archive/master.zip   Once downloaded save in your desired directory and unzip.    You will need to be able to open a shell at that directory
 
 * Build all executables into the current directory with `go build -o . ./cmd/...` (or run [makeGO.sh](makeGO.sh) on Linux/macOS, [makeGO.bat](makeGO.bat) on Windows). This produces `file2consul` and `consul2file` (`.exe` on Windows).
-* Or install directly: `go install github.com/joeatbayes/file2consul/cmd/file2consul@latest`
+* Or install directly: `go install github.com/netdata-be/file2consul/cmd/file2consul@latest`
 * Run the tests with `go test ./...`. The Consul integration test runs only when `F2C_TEST_CONSUL` points at a Consul server, e.g. `F2C_TEST_CONSUL=http://127.0.0.1:8500 go test ./...` against `consul agent -dev`.
 * The file2Consule [executable](http://www.linfo.org/executable.html) can be copied to any location in the [search PATH](http://www.linfo.org/path_env_var.html).  It will always look for files relative to the [current working directory](http://www.informit.com/articles/article.aspx?p=2468330&seqNum=15) unless the paths specified on the command line are [absolute paths](https://www.linux.com/blog/absolute-path-vs-relative-path-linuxunix).   We generally leave our in the same directory where we downloaded the repository to make it easy access our sample input files.
 
@@ -237,7 +237,7 @@ CI publishes a multi-arch image (linux/amd64, linux/arm64) to the GitHub Contain
 
 ```sh
 docker run --rm -v "$PWD/data:/data" -w / -e CONSUL_HTTP_TOKEN \
-  ghcr.io/<owner>/file2consul file2consul -ENV=PROD -IN=data/config/simple/template -uri=http://consul:8500 -dryrun
+  ghcr.io/netdata-be/file2consul file2consul -ENV=PROD -IN=data/config/simple/template -uri=http://consul:8500 -dryrun
 ```
 
 Build locally from the repository root: `docker build -f docker/Dockerfile -t file2consul .` Use `--build-arg REGISTRY=<mirror>` to pull the base images from a Docker Hub mirror.

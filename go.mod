@@ -1,4 +1,4 @@
-module github.com/joeatbayes/file2consul
+module github.com/netdata-be/file2consul
 
 go 1.27.0
 
