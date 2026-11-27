@@ -166,3 +166,26 @@ func TestLoadGroupsIgnoredLineWarnings(t *testing.T) {
 		t.Fatalf("log = %q", buf.String())
 	}
 }
+
+func TestLoadExcludeAndOrigins(t *testing.T) {
+	dir := t.TempDir()
+	writeFile(t, dir, "conf/a.txt", "k1=1\nk2=@inc.json")
+	writeFile(t, dir, "conf/inc.json", `{"a":1}`)
+	writeFile(t, dir, "conf/README.md", "this is documentation")
+	writeFile(t, dir, "conf/old.bak", "k1=old")
+	l := &Loader{Vars: Vars{}, Exclude: []string{"*.md", "conf/*.bak"}}
+	got, err := l.LoadPaths([]string{filepath.Join(dir, "conf")})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !reflect.DeepEqual(got, map[string]string{"k1": "1", "k2": `{"a":1}`}) {
+		t.Fatalf("got %v", got)
+	}
+	o := l.Origins["k2"]
+	if filepath.Base(o.File) != "a.txt" || o.Line != 2 || filepath.Base(o.Include) != "inc.json" {
+		t.Fatalf("origin = %+v", o)
+	}
+	if s := l.Origins["k1"].String(); !strings.HasSuffix(s, "a.txt:1") {
+		t.Fatalf("origin string = %q", s)
+	}
+}

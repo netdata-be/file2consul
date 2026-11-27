@@ -42,6 +42,7 @@ Flag names are case-insensitive (`-ENV` and `-env` both work). Run `file2consul 
 | Flag | Meaning |
 |---|---|
 | `-in` | **Required.** Input files or directories, separated by `-pathdelim`. Processed in order; later keys override earlier ones (inheritance). Directories are read in file-name order; hidden files, sub-directories and files used as an `@include` target (e.g. a certificate) are skipped. |
+| `-exclude` | Glob pattern for files to skip in input directories, matched on the file name or `dir/name`, e.g. `-exclude='*.md' -exclude='*.bak'`. Repeatable or comma-separated. Files named directly in `-in` are always read. |
 | `-uri` | Consul server(s), separated by `-pathdelim`. Default `http://127.0.0.1:8500`. `NONE` loads and checks the input without contacting Consul. |
 | `-env`, `-company`, `-appname` | Values for `{env}`, `{company}`, `{appname}`. |
 | `-var name=value` | Any other interpolation variable; repeatable. |

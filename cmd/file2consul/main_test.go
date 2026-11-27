@@ -264,3 +264,14 @@ func TestGitLabBanner(t *testing.T) {
 		t.Fatalf("stdout =\n%s\nwant prefix\n%s", stdout, want)
 	}
 }
+
+func TestExcludeFlagValidation(t *testing.T) {
+	in := writeInput(t, "k=v")
+	if code, _, _ := runCmd(t, "-in="+in, "-uri=NONE", "-exclude=[bad"); code != 2 {
+		t.Fatalf("invalid pattern: code=%d", code)
+	}
+	o, err := parseArgs([]string{"-in=" + in, "-exclude=*.md, *.bak", "-exclude", "x/*"}, os.Stderr)
+	if err != nil || strings.Join(o.exclude, "|") != "*.md|*.bak|x/*" {
+		t.Fatalf("exclude = %v err=%v", o.exclude, err)
+	}
+}

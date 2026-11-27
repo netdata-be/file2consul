@@ -24,7 +24,43 @@ import (
 type Loader struct {
 	Vars       Vars
 	Log        *slog.Logger
-	PrintLines bool // log every input line (diagnostics)
+	PrintLines bool     // log every input line (diagnostics)
+	Exclude    []string // glob patterns for files skipped in input directories
+
+	// Origins is filled by LoadPaths: where each key was (last) defined.
+	Origins map[string]Origin
+}
+
+// Origin tells where a key was defined, for messages about its value.
+type Origin struct {
+	File    string // property file
+	Line    int    // line in File
+	Include string // @include file the value was read from, if any
+}
+
+func (o Origin) String() string {
+	if o.File == "" {
+		return "(unknown)"
+	}
+	s := fmt.Sprintf("%s:%d", o.File, o.Line)
+	if o.Include != "" {
+		s += " (@" + o.Include + ")"
+	}
+	return s
+}
+
+// excluded reports whether a file found in directory dir matches one of
+// the -exclude patterns, on its name or its path relative to dir.
+func (l *Loader) excluded(dir, name string) bool {
+	for _, pat := range l.Exclude {
+		if ok, _ := filepath.Match(pat, name); ok {
+			return true
+		}
+		if ok, _ := filepath.Match(pat, filepath.Join(filepath.Base(dir), name)); ok {
+			return true
+		}
+	}
+	return false
 }
 
 func (l *Loader) log() *slog.Logger {
@@ -68,6 +104,10 @@ func (l *Loader) LoadPaths(paths []string) (map[string]string, error) {
 				l.log().Debug("skipping", "path", filepath.Join(p, e.Name()))
 				continue
 			}
+			if l.excluded(p, e.Name()) {
+				l.log().Debug("skipping excluded file", "path", filepath.Join(p, e.Name()))
+				continue
+			}
 			inputs = append(inputs, input{filepath.Join(p, e.Name()), true})
 		}
 	}
@@ -79,6 +119,7 @@ func (l *Loader) LoadPaths(paths []string) (map[string]string, error) {
 	includes := l.includeTargets(files)
 
 	dict := make(map[string]string)
+	l.Origins = make(map[string]Origin)
 	for _, in := range inputs {
 		if in.fromDir && includes[filepath.Clean(in.path)] {
 			l.log().Debug("skipping file used as @include", "path", in.path)
@@ -152,8 +193,14 @@ func (l *Loader) LoadFile(path string, dict map[string]string) error {
 		key := strings.TrimSpace(l.Vars.Interpolate(k))
 		val := strings.TrimSpace(l.Vars.Interpolate(v))
 		dict[key] = val
+		if l.Origins != nil {
+			l.Origins[key] = Origin{File: path, Line: lineNo}
+		}
 		if inc, isInclude := strings.CutPrefix(val, "@"); isInclude {
 			incPath := filepath.Join(filepath.Dir(path), inc)
+			if l.Origins != nil {
+				l.Origins[key] = Origin{File: path, Line: lineNo, Include: incPath}
+			}
 			data, err := readInclude(incPath)
 			if err != nil {
 				errs = append(errs, fmt.Errorf("%s:%d: include: %w", path, lineNo, err))

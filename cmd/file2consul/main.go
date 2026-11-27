@@ -12,6 +12,7 @@ import (
 	"log/slog"
 	"maps"
 	"os"
+	"path/filepath"
 	"slices"
 	"strings"
 	"time"
@@ -41,6 +42,24 @@ CONSUL_HTTP_TOKEN.
 Flags:
 `
 
+// listFlag collects a repeatable flag; each value may also be a
+// comma-separated list.
+type listFlag []string
+
+func (l *listFlag) String() string { return strings.Join(*l, ",") }
+
+func (l *listFlag) Set(s string) error {
+	for _, v := range strings.Split(s, ",") {
+		if v = strings.TrimSpace(v); v != "" {
+			if _, err := filepath.Match(v, ""); err != nil {
+				return fmt.Errorf("invalid pattern %q: %v", v, err)
+			}
+			*l = append(*l, v)
+		}
+	}
+	return nil
+}
+
 // varFlag collects repeatable -var name=value flags.
 type varFlag map[string]string
 
@@ -59,6 +78,7 @@ type options struct {
 	in, uri, pathDelim, dc, prefix, saveReadable, cache string
 	env, company, appName                               string
 	vars                                                varFlag
+	exclude                                             listFlag
 	dryRun, verbose, printLines, selfInterpolate        bool
 	noColor, prune, gitlab                              bool
 	context                                             int
@@ -93,6 +113,7 @@ func parseArgs(args []string, stderr io.Writer) (*options, error) {
 	fs.StringVar(&o.company, "company", "", "value for {company}")
 	fs.StringVar(&o.appName, "appname", "", "value for {appname}")
 	fs.Var(o.vars, "var", "interpolation variable `name=value` (repeatable)")
+	fs.Var(&o.exclude, "exclude", "glob `pattern` for files to skip in input directories, e.g. '*.md' (repeatable or comma-separated)")
 	fs.BoolVar(&o.dryRun, "dryrun", false, "show the changes but do not write to Consul")
 	fs.BoolVar(&o.prune, "prune", false, "delete keys under -prefix that are not in the config (requires -prefix)")
 	fs.BoolVar(&o.selfInterpolate, "selfinterpolate", false, "also use the loaded properties as variables (after inheritance)")
@@ -215,7 +236,7 @@ func run(args []string, stdout, stderr io.Writer) int {
 	}
 
 	start := time.Now()
-	loader := &config.Loader{Vars: vars, Log: log, PrintLines: o.printLines}
+	loader := &config.Loader{Vars: vars, Log: log, PrintLines: o.printLines, Exclude: o.exclude}
 	desired, err := loader.LoadPaths(strings.Split(o.in, o.pathDelim))
 	if err != nil {
 		for _, line := range strings.Split(err.Error(), "\n") {
