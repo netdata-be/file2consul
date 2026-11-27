@@ -25,16 +25,20 @@ import (
 // adding the values and keys found to the target
 // dictionary.  Using a supplied dictionary because
 // the intent is to call it with multiple files and
-// interpolate the results.
-func loadFileAsDict(inFiName string, target map[string]string, pargs *jutil.ParsedCommandArgs, doInterpolate bool) {
+// interpolate the results. Returns the number of errors found; the
+// caller must not write anything to Consul when it is not zero.
+func loadFileAsDict(inFiName string, target map[string]string, pargs *jutil.ParsedCommandArgs, doInterpolate bool) int {
+	errCnt := 0
 	start := jutil.Nowms()
 	verboseFlg := pargs.Exists("verbose")
 	inFile, err := os.Open(inFiName)
 	if err != nil {
 		fmt.Println("ERROR: loadFileAsDict opening input file ", inFiName, " err=", err)
+		return 1
 	}
 	defer inFile.Close()
 	scanner := bufio.NewScanner(inFile)
+	scanner.Buffer(make([]byte, 64*1024), 16*1024*1024) // allow long lines
 	printLinesFlg := pargs.Exists("printlines")
 	if verboseFlg {
 		fmt.Println("loadFileAsDict ", inFiName, "doInterpolate=", doInterpolate)
@@ -90,11 +94,13 @@ func loadFileAsDict(inFiName string, target map[string]string, pargs *jutil.Pars
 				fmt.Println("Attempt to load referenced File requested=", aVal, " derivedName=", newPath)
 			}
 			if jutil.IsDirectory(newPath) {
-				fmt.Println("ERROR: loadFileAsDict: Included File can not be directory requested=", newPath, " err=", err)
+				fmt.Println("ERROR: loadFileAsDict: Included File can not be directory requested=", newPath)
+				errCnt++
 			} else if jutil.Exists(newPath) {
 				dat, err := os.ReadFile(newPath)
 				if err != nil {
 					fmt.Println("ERROR: loadFileAsDict: Error reading referenced file=", newPath, " err=", err)
+					errCnt++
 				} else {
 					aVal = string(dat)
 					if verboseFlg {
@@ -105,6 +111,7 @@ func loadFileAsDict(inFiName string, target map[string]string, pargs *jutil.Pars
 				}
 			} else {
 				fmt.Println("ERROR: loadFileAsDict Can not find referenced file requested=", aVal, " derivedName=", newPath)
+				errCnt++
 			}
 		} // include file
 
@@ -113,9 +120,14 @@ func loadFileAsDict(inFiName string, target map[string]string, pargs *jutil.Pars
 			fmt.Println("key=", aKey, " val=", aVal)
 		}
 	}
+	if err := scanner.Err(); err != nil {
+		fmt.Println("ERROR: loadFileAsDict reading ", inFiName, " err=", err)
+		errCnt++
+	}
 	if verboseFlg {
 		jutil.Elap("loadFileAsDict "+inFiName, start, jutil.Nowms())
 	}
+	return errCnt
 }
 
 func selfInterpolate(dict map[string]string) {
@@ -129,7 +141,8 @@ func selfInterpolate(dict map[string]string) {
 	}
 }
 
-func loadInFiles(inPaths []string, pargs *jutil.ParsedCommandArgs, doInterpolate bool) map[string]string {
+func loadInFiles(inPaths []string, pargs *jutil.ParsedCommandArgs, doInterpolate bool) (map[string]string, int) {
+	errCnt := 0
 	verboseFlg := pargs.Exists("verbose")
 	start := jutil.Nowms()
 	inDict := make(map[string]string) // Stores out built up set of config parameters
@@ -140,6 +153,7 @@ func loadInFiles(inPaths []string, pargs *jutil.ParsedCommandArgs, doInterpolate
 		}
 		if !(jutil.Exists(apath)) {
 			fmt.Println("ERROR: input path does not exist", apath)
+			errCnt++
 			continue
 		}
 
@@ -147,6 +161,7 @@ func loadInFiles(inPaths []string, pargs *jutil.ParsedCommandArgs, doInterpolate
 			files, err := os.ReadDir(apath)
 			if err != nil {
 				fmt.Println("ERROR: could not read dir ", apath, " error=", err)
+				errCnt++
 				continue
 			}
 
@@ -155,15 +170,15 @@ func loadInFiles(inPaths []string, pargs *jutil.ParsedCommandArgs, doInterpolate
 				if verboseFlg {
 					fmt.Println("  Process File=", fName)
 				}
-				loadFileAsDict(fName, inDict, pargs, doInterpolate)
+				errCnt += loadFileAsDict(fName, inDict, pargs, doInterpolate)
 			}
 		} else {
 			// process path as simple input file
-			loadFileAsDict(apath, inDict, pargs, doInterpolate)
+			errCnt += loadFileAsDict(apath, inDict, pargs, doInterpolate)
 		}
 	} // for paths
 	jutil.Elap("Load all files", start, jutil.Nowms())
-	return inDict
+	return inDict, errCnt
 }
 
 // Create log file entry for the current run showing variables saved to consul
@@ -375,7 +390,11 @@ func main() {
 	if verboseFlg {
 		fmt.Println("pathDelim=", pathDelim, " inPaths=", inPaths, " consul server URI=", serverURIs)
 	}
-	inDict := loadInFiles(inPaths, pargs, true)
+	inDict, loadErrs := loadInFiles(inPaths, pargs, true)
+	if loadErrs > 0 {
+		fmt.Println("ERROR:", loadErrs, "error(s) while reading the input files; nothing written to Consul")
+		os.Exit(1)
+	}
 	if pargs.Exists("selfinterpolate") {
 		selfInterpolate(inDict)
 	}

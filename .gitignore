@@ -4,7 +4,8 @@ data/*CACHE.b64*
 *.swp
 *.log
 *.exe
-file2consul
-file2consul-dumb
+/file2consul
+/file2consul-dumb
 data/*.lastrun.txt.ini
-consul2file
+/consul2file
+/bin/
