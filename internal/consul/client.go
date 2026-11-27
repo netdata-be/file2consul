@@ -148,18 +148,37 @@ func (e Entry) Managed() bool {
 // GetTree fetches every key below prefix in a single request
 // (GET /v1/kv/<prefix>?recurse) including its ModifyIndex.
 func (c *Client) GetTree(prefix string) (map[string]Entry, error) {
-	q := url.Values{}
-	q.Set("recurse", "true")
-	status, _, body, err := c.do("GET", "/v1/kv/"+escapeKeyPath(prefix), q, nil)
-	if err != nil {
-		return nil, err
-	}
 	out := make(map[string]Entry)
+	return out, c.get(prefix, true, out)
+}
+
+// GetKeys fetches the given keys one request each (over the same
+// connection). Keys that do not exist are absent from the result.
+func (c *Client) GetKeys(keys []string) (map[string]Entry, error) {
+	out := make(map[string]Entry, len(keys))
+	for _, k := range keys {
+		if err := c.get(k, false, out); err != nil {
+			return nil, err
+		}
+	}
+	return out, nil
+}
+
+// get reads one key, or with recurse all keys below it, into out.
+func (c *Client) get(key string, recurse bool, out map[string]Entry) error {
+	q := url.Values{}
+	if recurse {
+		q.Set("recurse", "true")
+	}
+	status, _, body, err := c.do("GET", "/v1/kv/"+escapeKeyPath(key), q, nil)
+	if err != nil {
+		return err
+	}
 	if status == http.StatusNotFound {
-		return out, nil // nothing under prefix yet
+		return nil // key or prefix does not exist yet
 	}
 	if status != http.StatusOK {
-		return nil, fmt.Errorf("GET kv prefix=%q status=%d body=%s", prefix, status, strings.TrimSpace(string(body)))
+		return fmt.Errorf("GET kv key=%q status=%d body=%s", key, status, strings.TrimSpace(string(body)))
 	}
 	var raw []struct {
 		Key         string
@@ -168,20 +187,20 @@ func (c *Client) GetTree(prefix string) (map[string]Entry, error) {
 		ModifyIndex uint64
 	}
 	if err := json.Unmarshal(body, &raw); err != nil {
-		return nil, fmt.Errorf("decode kv prefix=%q: %v", prefix, err)
+		return fmt.Errorf("decode kv key=%q: %v", key, err)
 	}
 	for _, r := range raw {
 		val := ""
 		if r.Value != nil {
 			dec, err := base64.StdEncoding.DecodeString(*r.Value)
 			if err != nil {
-				return nil, fmt.Errorf("decode value key=%q: %v", r.Key, err)
+				return fmt.Errorf("decode value key=%q: %v", r.Key, err)
 			}
 			val = string(dec)
 		}
 		out[r.Key] = Entry{Key: r.Key, Value: val, Flags: r.Flags, ModifyIndex: r.ModifyIndex}
 	}
-	return out, nil
+	return nil
 }
 
 // Op is one desired write. Index is the ModifyIndex the key had

@@ -194,21 +194,6 @@ func run(args []string, stdout, stderr io.Writer) int {
 	if o.selfInterpolate {
 		desired = config.SelfInterpolate(desired, vars)
 	}
-	if o.prefix != "" {
-		// Keys outside the prefix would not be compared against Consul
-		// (and could be pruned elsewhere by mistake), so refuse them.
-		var outside []string
-		for k := range desired {
-			if !strings.HasPrefix(k, o.prefix) {
-				outside = append(outside, k)
-			}
-		}
-		if len(outside) > 0 {
-			slices.Sort(outside)
-			log.Error("keys outside -prefix", "prefix", o.prefix, "count", len(outside), "first", outside[0])
-			return 1
-		}
-	}
 	log.Info("input loaded", "keys", len(desired), "duration", time.Since(start).Round(time.Microsecond))
 
 	if o.saveReadable != "" {
@@ -266,10 +251,21 @@ func syncServer(uri string, desired map[string]string, o *options, p *diff.Print
 		log.Error("reading current values failed", "error", err)
 		return false
 	}
+	// Keys outside the prefix are read one by one so they are compared
+	// like all others. They are never pruned.
+	if outside := keysOutside(desired, prefix); len(outside) > 0 {
+		log.Info("keys outside -prefix, read individually", "prefix", prefix, "count", len(outside), "keys", outside)
+		extra, err := client.GetKeys(outside)
+		if err != nil {
+			log.Error("reading current values failed", "error", err)
+			return false
+		}
+		maps.Copy(current, extra)
+	}
 
-	plan := buildPlan(desired, current, o.prune)
+	plan := buildPlan(desired, current, prefix, o.prune)
 	if !o.prune {
-		if extra := extraKeys(desired, current); len(extra) > 0 {
+		if extra := extraKeys(desired, current, prefix); len(extra) > 0 {
 			log.Info("keys in Consul not in the config (use -prune to delete)", "prefix", prefix, "count", len(extra))
 		}
 	}

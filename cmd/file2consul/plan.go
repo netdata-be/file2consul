@@ -28,9 +28,9 @@ type change struct {
 
 // buildPlan compares the desired values with the current Consul state and
 // returns the changes, sorted by key. Unchanged keys are not included.
-// With prune, keys in current that are not desired are deleted, except
-// folder entries (keys ending in "/").
-func buildPlan(desired map[string]string, current map[string]consul.Entry, prune bool) []change {
+// With prune, keys under prefix that are in current but not desired are
+// deleted, except folder entries (keys ending in "/").
+func buildPlan(desired map[string]string, current map[string]consul.Entry, prefix string, prune bool) []change {
 	var plan []change
 	for _, k := range slices.Sorted(maps.Keys(desired)) {
 		want := desired[k]
@@ -47,7 +47,7 @@ func buildPlan(desired map[string]string, current map[string]consul.Entry, prune
 		}
 	}
 	if prune {
-		for _, k := range extraKeys(desired, current) {
+		for _, k := range extraKeys(desired, current, prefix) {
 			plan = append(plan, change{kind: kindDelete, key: k, old: current[k].Value, index: current[k].ModifyIndex})
 		}
 		slices.SortFunc(plan, func(a, b change) int { return strings.Compare(a.key, b.key) })
@@ -55,12 +55,24 @@ func buildPlan(desired map[string]string, current map[string]consul.Entry, prune
 	return plan
 }
 
-// extraKeys returns the keys in Consul that are not in the config,
-// ignoring folder entries, sorted.
-func extraKeys(desired map[string]string, current map[string]consul.Entry) []string {
+// extraKeys returns the keys under prefix in Consul that are not in the
+// config, ignoring folder entries, sorted.
+func extraKeys(desired map[string]string, current map[string]consul.Entry, prefix string) []string {
 	var out []string
 	for k := range current {
-		if _, ok := desired[k]; !ok && !strings.HasSuffix(k, "/") {
+		if _, ok := desired[k]; !ok && strings.HasPrefix(k, prefix) && !strings.HasSuffix(k, "/") {
+			out = append(out, k)
+		}
+	}
+	slices.Sort(out)
+	return out
+}
+
+// keysOutside returns the desired keys that do not start with prefix, sorted.
+func keysOutside(desired map[string]string, prefix string) []string {
+	var out []string
+	for k := range desired {
+		if !strings.HasPrefix(k, prefix) {
 			out = append(out, k)
 		}
 	}

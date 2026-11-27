@@ -112,7 +112,7 @@ func TestBuildPlan(t *testing.T) {
 		"untracked": {Value: "5", Flags: 0, ModifyIndex: 13},
 		"extra":     managed("x", 14),
 	}
-	plan := buildPlan(desired, current, false)
+	plan := buildPlan(desired, current, "", false)
 	got := map[string]change{}
 	for _, c := range plan {
 		got[c.key] = c
@@ -145,10 +145,10 @@ func TestBuildPlanPrune(t *testing.T) {
 		"app/old":     {Value: "x", ModifyIndex: 7},
 		"app/folder/": {Value: "", ModifyIndex: 8},
 	}
-	if plan := buildPlan(desired, current, false); len(plan) != 0 {
+	if plan := buildPlan(desired, current, "", false); len(plan) != 0 {
 		t.Fatalf("without prune: %+v", plan)
 	}
-	plan := buildPlan(desired, current, true)
+	plan := buildPlan(desired, current, "app/", true)
 	if len(plan) != 1 || plan[0] != (change{kind: kindDelete, key: "app/old", old: "x", index: 7}) {
 		t.Fatalf("with prune: %+v", plan)
 	}
@@ -168,11 +168,20 @@ func TestPruneRequiresPrefix(t *testing.T) {
 	}
 }
 
-func TestKeysOutsidePrefixRejected(t *testing.T) {
-	in := writeInput(t, "app/k=v\nother/k=v")
-	code, _, stderr := runCmd(t, "-in="+in, "-uri=NONE", "-prefix=app/")
-	if code != 1 || !strings.Contains(stderr, "keys outside -prefix") {
-		t.Fatalf("code=%d stderr=%q", code, stderr)
+func TestPruneOnlyInsidePrefix(t *testing.T) {
+	desired := map[string]string{"app/a": "1", "infra-base-path": "x"}
+	current := map[string]consul.Entry{
+		"app/a":           {Value: "1", Flags: consul.Fingerprint("1")},
+		"infra-base-path": {Value: "x", Flags: consul.Fingerprint("x")},
+		"other-root-key":  {Value: "keep me"},
+		"app/stale":       {Value: "old"},
+	}
+	plan := buildPlan(desired, current, "app/", true)
+	if len(plan) != 1 || plan[0].key != "app/stale" || plan[0].kind != kindDelete {
+		t.Fatalf("plan = %+v", plan)
+	}
+	if got := keysOutside(desired, "app/"); len(got) != 1 || got[0] != "infra-base-path" {
+		t.Fatalf("keysOutside = %v", got)
 	}
 }
 
@@ -189,7 +198,7 @@ func TestGitLabOutput(t *testing.T) {
 		t.Fatalf("stdout = %q", stdout)
 	}
 	// Warnings stay visible on stderr and are not in the details.
-	if !strings.Contains(stderr, "ignoring line") || strings.Contains(stdout, "ignoring line") || strings.Contains(stderr, "input loaded") {
+	if !strings.Contains(stderr, "ignored lines") || strings.Contains(stdout, "ignored lines") || strings.Contains(stderr, "input loaded") {
 		t.Fatalf("stderr = %q stdout = %q", stderr, stdout)
 	}
 }

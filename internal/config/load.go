@@ -36,12 +36,17 @@ func (l *Loader) log() *slog.Logger {
 
 // LoadPaths loads files and directories in order; later keys override
 // earlier ones (inheritance). Files in a directory are read in name order;
-// hidden files and sub-directories are skipped.
+// hidden files, sub-directories and files that are the target of an
+// @include (e.g. a certificate next to the property files) are skipped.
 //
 // All errors are collected and returned together. When the error is not
 // nil the map is incomplete and must not be written to Consul.
 func (l *Loader) LoadPaths(paths []string) (map[string]string, error) {
-	dict := make(map[string]string)
+	type input struct {
+		path    string
+		fromDir bool
+	}
+	var inputs []input
 	var errs []error
 	for _, p := range paths {
 		fi, err := os.Stat(p)
@@ -50,7 +55,7 @@ func (l *Loader) LoadPaths(paths []string) (map[string]string, error) {
 			continue
 		}
 		if !fi.IsDir() {
-			errs = append(errs, l.LoadFile(p, dict))
+			inputs = append(inputs, input{p, false})
 			continue
 		}
 		entries, err := os.ReadDir(p) // sorted by name
@@ -63,10 +68,47 @@ func (l *Loader) LoadPaths(paths []string) (map[string]string, error) {
 				l.log().Debug("skipping", "path", filepath.Join(p, e.Name()))
 				continue
 			}
-			errs = append(errs, l.LoadFile(filepath.Join(p, e.Name()), dict))
+			inputs = append(inputs, input{filepath.Join(p, e.Name()), true})
 		}
 	}
+
+	files := make([]string, len(inputs))
+	for i, in := range inputs {
+		files[i] = in.path
+	}
+	includes := l.includeTargets(files)
+
+	dict := make(map[string]string)
+	for _, in := range inputs {
+		if in.fromDir && includes[filepath.Clean(in.path)] {
+			l.log().Info("skipping file used as @include", "path", in.path)
+			continue
+		}
+		errs = append(errs, l.LoadFile(in.path, dict))
+	}
 	return dict, errors.Join(errs...)
+}
+
+// includeTargets returns the cleaned paths of all files referenced as
+// key=@file in the given property files.
+func (l *Loader) includeTargets(files []string) map[string]bool {
+	targets := make(map[string]bool)
+	for _, f := range files {
+		data, err := os.ReadFile(f)
+		if err != nil {
+			continue // reported when the file is loaded
+		}
+		for _, line := range strings.Split(string(data), "\n") {
+			_, v, ok := strings.Cut(strings.TrimSpace(line), "=")
+			if !ok {
+				continue
+			}
+			if inc, isInclude := strings.CutPrefix(strings.TrimSpace(l.Vars.Interpolate(v)), "@"); isInclude {
+				targets[filepath.Clean(filepath.Join(filepath.Dir(f), inc))] = true
+			}
+		}
+	}
+	return targets
 }
 
 // LoadFile adds the keys of one property file to dict.
@@ -84,6 +126,7 @@ func (l *Loader) LoadFile(path string, dict map[string]string) error {
 	sc.Buffer(make([]byte, 64*1024), 16*1024*1024) // allow long lines
 	lineNo := 0
 	lastKey := ""
+	ignored, firstIgnored := 0, 0
 	for sc.Scan() {
 		lineNo++
 		line := strings.TrimSpace(sc.Text())
@@ -99,7 +142,11 @@ func (l *Loader) LoadFile(path string, dict map[string]string) error {
 		}
 		k, v, ok := strings.Cut(line, "=")
 		if !ok {
-			log.Warn("ignoring line without '='", "file", path, "line", lineNo, "text", line)
+			if ignored == 0 {
+				firstIgnored = lineNo
+			}
+			ignored++
+			log.Debug("ignoring line without '='", "file", path, "line", lineNo, "text", line)
 			continue
 		}
 		key := strings.TrimSpace(l.Vars.Interpolate(k))
@@ -120,6 +167,9 @@ func (l *Loader) LoadFile(path string, dict map[string]string) error {
 	}
 	if err := sc.Err(); err != nil {
 		errs = append(errs, fmt.Errorf("%s: %w", path, err))
+	}
+	if ignored > 0 {
+		log.Warn("ignored lines without '='", "file", path, "count", ignored, "first_line", firstIgnored)
 	}
 	return errors.Join(errs...)
 }

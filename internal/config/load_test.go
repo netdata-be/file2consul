@@ -1,6 +1,7 @@
 package config
 
 import (
+	"log/slog"
 	"os"
 	"path/filepath"
 	"reflect"
@@ -120,5 +121,48 @@ func TestWriteDictSortedAndEncoded(t *testing.T) {
 		if string(got) != want {
 			t.Errorf("enc %d: got %q want %q", enc, got, want)
 		}
+	}
+}
+
+func TestLoadSkipsIncludeTargetsInDirectory(t *testing.T) {
+	dir := t.TempDir()
+	cert := "-----BEGIN CERTIFICATE-----\nMIIFNjCCAx6gAwIBAgIQ\nAAAA==\n-----END CERTIFICATE-----"
+	writeFile(t, dir, "common/s3_trusted_ca.pem", cert)
+	writeFile(t, dir, "common/props.txt", "{env}/ca=@s3_trusted_ca.pem\n{env}/x=1")
+	got, err := newLoader(map[string]string{"env": "uat"}).LoadPaths([]string{filepath.Join(dir, "common")})
+	if err != nil {
+		t.Fatal(err)
+	}
+	want := map[string]string{"uat/ca": cert, "uat/x": "1"}
+	if !reflect.DeepEqual(got, want) {
+		t.Fatalf("got %q\nwant %q", got, want)
+	}
+}
+
+func TestLoadExplicitFileIsNotSkipped(t *testing.T) {
+	// A file given directly in -in is always loaded, even if it is
+	// also referenced as an include somewhere.
+	dir := t.TempDir()
+	inc := writeFile(t, dir, "shared.txt", "k=v")
+	main := writeFile(t, dir, "main.txt", "all=@shared.txt")
+	got, err := newLoader(nil).LoadPaths([]string{main, inc})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got["k"] != "v" || got["all"] != "k=v" {
+		t.Fatalf("got %v", got)
+	}
+}
+
+func TestLoadGroupsIgnoredLineWarnings(t *testing.T) {
+	dir := t.TempDir()
+	p := writeFile(t, dir, "a.txt", "k=v\nnoise one\nnoise two\nnoise three\n")
+	var buf strings.Builder
+	l := &Loader{Vars: Vars{}, Log: slog.New(slog.NewTextHandler(&buf, nil))}
+	if _, err := l.LoadPaths([]string{p}); err != nil {
+		t.Fatal(err)
+	}
+	if n := strings.Count(buf.String(), "level=WARN"); n != 1 || !strings.Contains(buf.String(), "count=3 first_line=2") {
+		t.Fatalf("log = %q", buf.String())
 	}
 }

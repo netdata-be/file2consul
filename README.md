@@ -41,13 +41,13 @@ Flag names are case-insensitive (`-ENV` and `-env` both work). Run `file2consul 
 
 | Flag | Meaning |
 |---|---|
-| `-in` | **Required.** Input files or directories, separated by `-pathdelim`. Processed in order; later keys override earlier ones (inheritance). Directories are read in file-name order; hidden files and sub-directories are skipped. |
+| `-in` | **Required.** Input files or directories, separated by `-pathdelim`. Processed in order; later keys override earlier ones (inheritance). Directories are read in file-name order; hidden files, sub-directories and files used as an `@include` target (e.g. a certificate) are skipped. |
 | `-uri` | Consul server(s), separated by `-pathdelim`. Default `http://127.0.0.1:8500`. `NONE` loads and checks the input without contacting Consul. |
 | `-env`, `-company`, `-appname` | Values for `{env}`, `{company}`, `{appname}`. |
 | `-var name=value` | Any other interpolation variable; repeatable. |
 | `-dryrun` | Show the diff but write nothing. |
 | `-prune` | Delete keys under `-prefix` that are not in the config. Requires `-prefix` to be a folder ending in `/`. See [Pruning](#pruning). |
-| `-prefix` | Key prefix read from Consul to compare against. Default: longest common folder of all keys. When set, every key in the config must start with it. |
+| `-prefix` | Key prefix read from Consul to compare against. Default: longest common folder of all keys. Keys outside the prefix are read one by one and compared as usual; they are never pruned. |
 | `-selfinterpolate` | Also use the loaded properties as variables (after inheritance). Command-line variables take precedence. |
 | `-savereadable=file` | Also write the resulting keys/values, sorted by key, to this file (the name is interpolated). |
 | `-dc` | Consul datacenter. |
@@ -63,7 +63,7 @@ The Consul token is read from `CONSUL_HTTP_TOKEN`.
 
 **Exit codes:** `0` success, `1` error (input errors, Consul errors, conflicts), `2` usage error.
 
-**Input errors stop the run.** A missing input path, an unreadable file or a missing `@include` file is reported and nothing is written to Consul. Lines without `=` are only warned about.
+**Input errors stop the run.** A missing input path, an unreadable file or a missing `@include` file is reported and nothing is written to Consul. Lines without `=` are ignored with one warning per file.
 
 **Output.** The diff and the plan summary go to stdout; log messages (`level=INFO ...`) go to stderr.
 
@@ -132,7 +132,7 @@ Plan: 0 to add, 0 changed in config, 0 drifted (...), 7 unchanged, 1 to delete
 Each pruned key is shown with a red `PRUNE` label and its current content (up to 50 lines), followed by a summary list. Safety rules:
 
 * `-prefix` is required and must be a folder ending in `/`. Consul prefixes are plain string prefixes, so `PROD` would also match `PRODUCTION/...`.
-* Every key in the config must be under `-prefix`, otherwise the run stops.
+* Only keys under `-prefix` are deleted. Config keys outside the prefix are still synchronised but never pruned, and other keys outside the prefix are never touched.
 * Folder entries (keys ending in `/`) are never deleted.
 * Deletes are check-and-set on the `ModifyIndex` that was read, so a key changed during the run is not deleted.
 
