@@ -196,7 +196,7 @@ func run(args []string, stdout, stderr io.Writer) int {
 	if o.selfInterpolate {
 		desired = config.SelfInterpolate(desired, vars)
 	}
-	log.Info("input loaded", "keys", len(desired), "duration", time.Since(start).Round(time.Microsecond))
+	log.Debug("input loaded", "keys", len(desired), "duration", time.Since(start).Round(time.Microsecond))
 
 	if o.saveReadable != "" {
 		path := vars.Interpolate(o.saveReadable)
@@ -257,7 +257,7 @@ func syncServer(uri string, desired map[string]string, o *options, p *diff.Print
 	// Keys outside the prefix are read one by one so they are compared
 	// like all others. They are never pruned.
 	if outside := keysOutside(desired, prefix); len(outside) > 0 {
-		log.Info("keys outside -prefix, read individually", "prefix", prefix, "count", len(outside), "keys", outside)
+		log.Debug("keys outside -prefix, read individually", "prefix", prefix, "count", len(outside), "keys", outside)
 		extra, err := client.GetKeys(outside)
 		if err != nil {
 			log.Error("reading current values failed", "error", err)

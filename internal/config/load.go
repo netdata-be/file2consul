@@ -81,7 +81,7 @@ func (l *Loader) LoadPaths(paths []string) (map[string]string, error) {
 	dict := make(map[string]string)
 	for _, in := range inputs {
 		if in.fromDir && includes[filepath.Clean(in.path)] {
-			l.log().Info("skipping file used as @include", "path", in.path)
+			l.log().Debug("skipping file used as @include", "path", in.path)
 			continue
 		}
 		errs = append(errs, l.LoadFile(in.path, dict))
