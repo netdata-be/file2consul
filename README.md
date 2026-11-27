@@ -46,6 +46,7 @@ Flag names are case-insensitive (`-ENV` and `-env` both work). Run `file2consul 
 | `-uri` | Consul server(s), separated by `-pathdelim`. Default `http://127.0.0.1:8500`. `NONE` loads and checks the input without contacting Consul. |
 | `-env`, `-company`, `-appname` | Values for `{env}`, `{company}`, `{appname}`. |
 | `-var name=value` | Any other interpolation variable; repeatable. |
+| `-consul-ref-check` | Check that `#includeConsulKey` references exist in Consul after the run (default `true`; see [Consul references](#consul-references)). |
 | `-vault-check` | Check `#vaultSecret` / `#vaultPath` references against Vault (default `true`; see [Vault references](#vault-references)). |
 | `-vault-role` | Vault JWT auth role, to log in with the GitLab ID token when `VAULT_TOKEN` is not set. |
 | `-vault-auth-path` | Mount path of the JWT auth method. Default `jwt`. |
@@ -109,6 +110,22 @@ An invalid value is an error: the run stops before anything is written.
 Words are split on `_`, `-`, `.` and camelCase, so `db_url`, `apiEndpoint` and `listen-addr` match, but `localhost` and `report` do not. `{env}`-style text, nginx configs, `a=b` lines and HTML (`<br>`) stay plain text.
 
 **Readable diffs.** Certificates are shown as a summary (subject, issuer, serial, validity, SANs, key type, SHA-256 fingerprint), so a renewal shows only the new serial, expiry date and fingerprint. Private keys are shown only by type and fingerprint, never their content. JWTs are shown as header and claims (with readable times), without the signature. Base64 values that decode to text (or to a certificate) are shown decoded. The header says so, e.g. `(shown as certificate summary)`; Consul always gets the value unchanged. The audit trail uses the same rendering.
+
+### Consul references
+
+A value line `#includeConsulKey <path>` refers to a key or folder in the same Consul (further words are ignored). file2consul checks every reference against the state **after this run**, before anything is written (also with `-dryrun`):
+
+| Referenced path | Result |
+|---|---|
+| a key or a folder with keys that exists and stays | ok |
+| does not exist yet, but this run creates it (it is in the configuration) | ok |
+| exists now, but this run deletes it with `-prune` | **error** (nothing is written, nothing is pruned) |
+| same with `-prune-dry-run` | warning |
+| does not exist and is not created | **error**, with the key, the reference and file:line |
+| outside `-prefix` | read from Consul and checked the same way |
+| cannot be read (ACL) | warning, error with `-strict` |
+
+Loops between keys (`a` → `b` → `a`) are reported as a warning. `-consul-ref-check=false` turns the check off.
 
 ### Vault references
 

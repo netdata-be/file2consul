@@ -1,0 +1,189 @@
+package main
+
+import (
+	"log/slog"
+	"maps"
+	"slices"
+	"strings"
+
+	"github.com/netdata-be/file2consul/internal/config"
+	"github.com/netdata-be/file2consul/internal/consul"
+)
+
+// includeDirective is the directive whose target must exist in Consul.
+const includeDirective = "#includeConsulKey"
+
+// consulRef is one "#includeConsulKey <path>" line in the value of key.
+type consulRef struct {
+	key  string // key whose value contains the reference
+	path string // referenced key or folder
+}
+
+// consulRefs returns the references in a value: every line whose first
+// word is #includeConsulKey; the second word is the path, further words
+// are ignored.
+func consulRefs(key, value string) []consulRef {
+	var refs []consulRef
+	for _, line := range strings.Split(value, "\n") {
+		fields := strings.Fields(line)
+		if len(fields) >= 2 && fields[0] == includeDirective {
+			if p := strings.Trim(fields[1], "/"); p != "" {
+				refs = append(refs, consulRef{key: key, path: p})
+			}
+		}
+	}
+	return refs
+}
+
+// refState answers whether a path exists after this run: it is written
+// by this run, or it is in Consul and not deleted by it.
+type refState struct {
+	desired map[string]string
+	current map[string]consul.Entry // everything read under prefix (+ outside keys)
+	kept    map[string]bool         // in Consul, not compared (skipped @include), stays
+	deleted map[string]bool         // pruned by this run
+	prefix  string
+	client  *consul.Client
+	outside map[string][]string // listed keys for paths outside prefix (cache)
+}
+
+// lookup returns whether path exists as a key or folder after the run,
+// and whether it only exists now because of keys this run deletes.
+func (s *refState) lookup(path string) (exists, onlyPruned bool, err error) {
+	matches := func(k string) bool { return k == path || strings.HasPrefix(k, path+"/") }
+	for k := range s.desired {
+		if matches(k) {
+			return true, false, nil
+		}
+	}
+	var keys []string
+	for k := range s.kept {
+		if matches(k) {
+			return true, false, nil
+		}
+	}
+	if strings.HasPrefix(path+"/", s.prefix) {
+		for k := range s.current {
+			keys = append(keys, k)
+		}
+	} else {
+		// Outside -prefix: not read yet. Keys there are never pruned.
+		cached, ok := s.outside[path]
+		if !ok {
+			if cached, err = s.client.ListKeys(path); err != nil {
+				return false, false, err
+			}
+			s.outside[path] = cached
+		}
+		keys = cached
+	}
+	sawPruned := false
+	for _, k := range keys {
+		if !matches(k) {
+			continue
+		}
+		if !s.deleted[k] {
+			return true, false, nil
+		}
+		sawPruned = true
+	}
+	return false, sawPruned, nil
+}
+
+// checkConsulRefs verifies every #includeConsulKey reference against the
+// state after this run. A missing target is an error; a target that only
+// exists in Consul but is deleted by -prune is an error (a warning with
+// -prune-dry-run, where nothing is deleted); a target that cannot be read
+// (ACL) is a warning (error with -strict). Reference loops between keys
+// are warnings. It returns false on errors.
+func checkConsulRefs(desired map[string]string, current map[string]consul.Entry, kept map[string]bool, plan []change, prefix string,
+	client *consul.Client, origins map[string]config.Origin, o *options, log *slog.Logger) bool {
+	var refs []consulRef
+	for _, k := range slices.Sorted(maps.Keys(desired)) {
+		refs = append(refs, consulRefs(k, desired[k])...)
+	}
+	if len(refs) == 0 {
+		return true
+	}
+	st := &refState{desired: desired, current: current, kept: kept, deleted: map[string]bool{}, prefix: prefix, client: client, outside: map[string][]string{}}
+	for _, c := range plan {
+		if c.kind == kindDelete {
+			st.deleted[c.key] = true
+		}
+	}
+	ok := true
+	checked := 0
+	for _, r := range refs {
+		args := []any{"key", r.key, "ref", includeDirective + " " + r.path, "defined_at", origins[r.key].String()}
+		exists, onlyPruned, err := st.lookup(r.path)
+		switch {
+		case err != nil && strings.Contains(err.Error(), "status=403"):
+			if o.strict {
+				log.Error("Consul reference could not be checked (permission denied)", args...)
+				ok = false
+			} else {
+				log.Warn("Consul reference could not be checked (permission denied)", args...)
+			}
+		case err != nil:
+			log.Error("checking Consul reference failed", append(args, "error", err)...)
+			ok = false
+		case exists:
+			checked++
+		case onlyPruned && o.pruneDryRun:
+			log.Warn("Consul reference points to a key that -prune would delete", args...)
+		case onlyPruned:
+			log.Error("Consul reference points to a key that -prune deletes", args...)
+			ok = false
+		default:
+			log.Error("Consul reference does not exist", args...)
+			ok = false
+		}
+	}
+	for _, loop := range refLoops(refs, desired) {
+		log.Warn("Consul reference loop", "keys", strings.Join(loop, " -> "))
+	}
+	log.Info("Consul references checked", "references", len(refs), "exist", checked)
+	return ok
+}
+
+// refLoops finds loops of references between keys of this configuration
+// (a -> b -> a), each reported once.
+func refLoops(refs []consulRef, desired map[string]string) [][]string {
+	edges := map[string][]string{}
+	for _, r := range refs {
+		if _, isKey := desired[r.path]; isKey {
+			edges[r.key] = append(edges[r.key], r.path)
+		}
+	}
+	var loops [][]string
+	seen := map[string]bool{}
+	state := map[string]int{} // 0 new, 1 on stack, 2 done
+	var stack []string
+	var visit func(k string)
+	visit = func(k string) {
+		state[k] = 1
+		stack = append(stack, k)
+		for _, next := range edges[k] {
+			switch state[next] {
+			case 0:
+				visit(next)
+			case 1:
+				i := slices.Index(stack, next)
+				loop := append(slices.Clone(stack[i:]), next)
+				id := strings.Join(slices.Sorted(slices.Values(loop[:len(loop)-1])), "|")
+				if !seen[id] {
+					seen[id] = true
+					loops = append(loops, loop)
+				}
+			}
+		}
+		stack = stack[:len(stack)-1]
+		state[k] = 2
+	}
+	for _, k := range slices.Sorted(maps.Keys(edges)) {
+		if state[k] == 0 {
+			visit(k)
+		}
+	}
+	return loops
+}

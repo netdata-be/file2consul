@@ -83,7 +83,7 @@ type options struct {
 	exclude                                             listFlag
 	dryRun, verbose, printLines, selfInterpolate        bool
 	strict                                              bool
-	vaultCheck                                          bool
+	vaultCheck, consulRefCheck                          bool
 	vaultRole, vaultAuthPath, vaultIDTokenEnv           string
 	noColor, prune, pruneDryRun, gitlab                 bool
 	context                                             int
@@ -94,6 +94,7 @@ type options struct {
 	mrComment                                           bool
 	report                                              *report         // set with -report or -mr-comment
 	keepKeys                                            map[string]bool // never pruned: skipped @include lines
+	origins                                             map[string]config.Origin
 	lockTimeout                                         time.Duration
 	auditKeep                                           time.Duration
 	gl                                                  *cli.GitLab // set with -gitlab
@@ -126,6 +127,7 @@ func parseArgs(args []string, stderr io.Writer) (*options, error) {
 	fs.Var(o.vars, "var", "interpolation variable `name=value` (repeatable)")
 	fs.Var(&o.exclude, "exclude", "glob `pattern` for files to skip in input directories, e.g. '*.md' (repeatable or comma-separated)")
 	fs.BoolVar(&o.dryRun, "dryrun", false, "show the changes but do not write to Consul")
+	fs.BoolVar(&o.consulRefCheck, "consul-ref-check", true, "check that #includeConsulKey references point to a key or folder that exists in Consul after this run")
 	fs.BoolVar(&o.vaultCheck, "vault-check", true, "check that #vaultSecret/#vaultPath references in values exist in Vault (VAULT_ADDR, VAULT_TOKEN or -vault-role)")
 	fs.StringVar(&o.vaultRole, "vault-role", "", "Vault JWT auth role for logging in with the GitLab ID token when VAULT_TOKEN is not set")
 	fs.StringVar(&o.vaultAuthPath, "vault-auth-path", "jwt", "mount path of the Vault JWT auth method")
@@ -287,6 +289,7 @@ func run(args []string, stdout, stderr io.Writer) int {
 	if o.selfInterpolate {
 		desired = config.SelfInterpolate(desired, vars)
 	}
+	o.origins = loader.Origins
 	if !reportSkipped(loader.Skipped, o, log) {
 		log.Error("input check failed; nothing written to Consul")
 		return 1
@@ -416,8 +419,12 @@ func syncServer(server int, uri string, desired map[string]string, o *options, p
 
 	// Keys whose line was skipped (missing @include) keep their value in
 	// Consul: they are not compared and never pruned.
+	kept := map[string]bool{} // skipped keys that exist in Consul and stay
 	for k := range o.keepKeys {
 		if _, wanted := desired[k]; !wanted {
+			if _, exists := current[k]; exists {
+				kept[k] = true
+			}
 			delete(current, k)
 		}
 	}
@@ -428,6 +435,10 @@ func syncServer(server int, uri string, desired map[string]string, o *options, p
 		if extra := extraKeys(desired, current, prefix); len(extra) > 0 {
 			log.Info("keys in Consul not in the config (use -prune to delete)", "prefix", prefix, "count", len(extra))
 		}
+	}
+	if o.consulRefCheck && !checkConsulRefs(desired, current, kept, plan, prefix, client, o.origins, o, log) {
+		log.Error("Consul reference check failed; nothing written to Consul")
+		return false
 	}
 	var ops []consul.Op
 	for _, c := range plan {
