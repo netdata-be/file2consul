@@ -2,6 +2,7 @@ package config
 
 import (
 	"bufio"
+	"bytes"
 	"errors"
 	"fmt"
 	"io/fs"
@@ -154,6 +155,12 @@ func (l *Loader) includeTargets(files []string) map[string]bool {
 		if err != nil {
 			continue // reported when the file is loaded
 		}
+		if isYAMLFile(f, data) {
+			for _, inc := range yamlIncludeTargets(data) {
+				targets[filepath.Clean(filepath.Join(filepath.Dir(f), l.Vars.Interpolate(inc)))] = true
+			}
+			continue
+		}
 		for _, line := range strings.Split(string(data), "\n") {
 			_, v, ok := strings.Cut(strings.TrimSpace(line), "=")
 			if !ok {
@@ -168,17 +175,59 @@ func (l *Loader) includeTargets(files []string) map[string]bool {
 }
 
 // LoadFile adds the keys of one property file to dict.
+//
+// Files ending in .yaml/.yml, or starting with "---", are read as YAML
+// (see loadYAML); all others as key=value lines.
 func (l *Loader) LoadFile(path string, dict map[string]string) error {
-	log := l.log()
-	f, err := os.Open(path)
+	data, err := os.ReadFile(path)
 	if err != nil {
 		return err
 	}
-	defer f.Close()
+	if isYAMLFile(path, data) {
+		l.log().Debug("loading YAML file", "path", path)
+		return l.loadYAML(path, data, dict)
+	}
+	return l.loadProperties(path, data, dict)
+}
+
+// include resolves a value "@file" (relative to the directory of the
+// defining file). skip is true when the file does not exist: the key is
+// then recorded in l.Skipped and must not be set.
+func (l *Loader) include(key, val string, origin *Origin) (result string, skip bool, err error) {
+	inc, isInclude := strings.CutPrefix(val, "@")
+	if !isInclude {
+		return val, false, nil
+	}
+	incPath := filepath.Join(filepath.Dir(origin.File), inc)
+	origin.Include = incPath
+	data, err := readInclude(incPath)
+	switch {
+	case errors.Is(err, fs.ErrNotExist):
+		l.Skipped = append(l.Skipped, SkippedInclude{Key: key, At: *origin, Include: incPath})
+		return "", true, nil
+	case err != nil:
+		return "", false, fmt.Errorf("%s:%d: include: %w", origin.File, origin.Line, err)
+	}
+	l.log().Debug("included file", "key", key, "path", incPath, "bytes", len(data))
+	return l.Vars.Interpolate(string(data)), false, nil
+}
+
+// set stores a key and where it came from.
+func (l *Loader) set(dict map[string]string, key, val string, origin Origin) {
+	dict[key] = val
+	if l.Origins != nil {
+		l.Origins[key] = origin
+	}
+	l.log().Debug("set", "key", key)
+}
+
+// loadProperties reads key=value lines.
+func (l *Loader) loadProperties(path string, data []byte, dict map[string]string) error {
+	log := l.log()
 	log.Debug("loading file", "path", path)
 
 	var errs []error
-	sc := bufio.NewScanner(f)
+	sc := bufio.NewScanner(bytes.NewReader(data))
 	sc.Buffer(make([]byte, 64*1024), 16*1024*1024) // allow long lines
 	lineNo := 0
 	lastKey := ""
@@ -213,30 +262,18 @@ func (l *Loader) LoadFile(path string, dict map[string]string) error {
 		key := strings.TrimSpace(l.Vars.Interpolate(k))
 		val := strings.TrimSpace(l.Vars.Interpolate(v))
 		origin := Origin{File: path, Line: lineNo}
-		if inc, isInclude := strings.CutPrefix(val, "@"); isInclude {
-			incPath := filepath.Join(filepath.Dir(path), inc)
-			origin.Include = incPath
-			data, err := readInclude(incPath)
-			switch {
-			case errors.Is(err, fs.ErrNotExist):
-				// Skip the whole line; an earlier definition stays.
-				l.Skipped = append(l.Skipped, SkippedInclude{Key: key, At: origin, Include: incPath})
-				skipping = true
-				lastKey = ""
-				continue
-			case err != nil:
-				errs = append(errs, fmt.Errorf("%s:%d: include: %w", path, lineNo, err))
-			default:
-				val = l.Vars.Interpolate(string(data))
-				log.Debug("included file", "key", key, "path", incPath, "bytes", len(data))
-			}
+		val, skip, err := l.include(key, val, &origin)
+		if err != nil {
+			errs = append(errs, err)
 		}
-		dict[key] = val
-		if l.Origins != nil {
-			l.Origins[key] = origin
+		if skip {
+			// Skip the whole line; an earlier definition stays.
+			skipping = true
+			lastKey = ""
+			continue
 		}
+		l.set(dict, key, val, origin)
 		lastKey = key
-		log.Debug("set", "key", key)
 	}
 	if err := sc.Err(); err != nil {
 		errs = append(errs, fmt.Errorf("%s: %w", path, err))

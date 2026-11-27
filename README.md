@@ -158,6 +158,45 @@ Upgrading from older versions: unknown flags are now an error instead of being s
 * TODO: -runPull optional if present and set to "true" and when the source path is a directory the the system will run a git pull in that directory to fetch most recent copy of the config settings.
 * NOTE: Values returned from consul are base64 decoded.  You have to use a Base64 decoder to see what is actually saved in consul.  I was initially confused by this when consul looked like it was returning gibberish.
 
+### YAML input files
+
+Input files ending in `.yaml` / `.yml`, or starting with `---`, are read as YAML; all other files are `key = value` lines as before. Both can be mixed, and inheritance across `-in` works the same.
+
+```yaml
+---
+app:
+  db:
+    host: "db.{env}.example.com"
+    port: "5432"
+  version: 1.10
+  trusted_ips:
+    - 10.67.0.205
+    - 10.67.0.206
+  bucket: "@bucket_config.json"
+  script: |
+    line one
+    line two
+```
+
+gives `app/db/host=db.uat.example.com`, `app/db/port=5432`, `app/version=1.10`, `app/trusted_ips=["10.67.0.205", "10.67.0.206"]`, the content of `bucket_config.json`, and a two-line `app/script`.
+
+**JSON values in YAML.** Anything written inline as JSON becomes a JSON value, in the usual style and with the key order of the file:
+
+```yaml
+exclude_ips: ["8.8.8.8", "1.2.3.4"]        # exclude_ips = ["8.8.8.8", "1.2.3.4"]
+config: {"retries": 3, "zone": "{env}"}    # config = {"retries": 3, "zone": "uat"}
+folder:                                    # an indented block is a folder:
+  key: value                               # folder/key = value
+raw: '{"kept": "exactly as written"}'      # quoted: the text as is
+```
+
+* Indented (block) mappings become key paths (`app:` → `db:` → `host:` is `app/db/host`); an empty block writes nothing. Inline `{…}` mappings are JSON values.
+* Scalars are written exactly as in the file: `1.10`, `yes` and `08` stay as text. `null` / `~` / an empty value is an empty string.
+* Lists become a JSON array, inline (`[…]`) or as `- item` lines.
+* `{placeholders}` and `@includes` work in keys and values, but a value or key **starting** with `{` or `@` must be quoted, as YAML requires: `host: "{env}.example.com"`, `bucket: "@bucket_config.json"`. A missing include file is skipped, as in property files.
+* Several documents (`---`) are read in order; later ones override earlier ones.
+* Merge keys (`<<: *anchor`) are not supported; plain anchors and aliases are.
+
 ### A More complex inheritance example
 
  showing inheritance overrides with values derived from the higher order environments.   This example is one of the more complex where we are actually building an environment configuration for a individual developer but rather than specify everything we specify an order where we process first the base Template then Prod, Then UAT, then DEV and finally joes special properties.  This allows to ensure that we have all the basic settings identical to PROD and then change those as we work down through the other environments.   This helps prevent lower order environments from accidentally being different than prod.   While this does help with consistency we used the {env} in all the key names so even though some of the basic configuration came from prod we can be sure we do not accidentally change prod config values.    We also use {env} and other variables in several of the  data bodies to give vips that have similar but predictably different names differentiation so they do not conflict with prod assets.
