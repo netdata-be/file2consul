@@ -3,10 +3,10 @@ package jutil
 import (
 	"encoding/base64"
 	"encoding/json"
-	"io"
 
 	//"errors"
 	"fmt"
+	"io"
 	"net/http"
 	"net/url"
 	"os"
@@ -28,13 +28,13 @@ type ConsulKV struct {
 }
 
 func GetConsulKeys(serverURI string, key string, sep string, dataCenter string) []string {
-	uri := serverURI + "/v1/kv/" + key + "?keys&sep" + url.QueryEscape(sep)
+	uri := serverURI + "/v1/kv/" + key + "?keys&separator=" + url.QueryEscape(sep)
 	if dataCenter > "" {
 		uri = uri + "&dc=" + url.QueryEscape(dataCenter)
 	}
 	//fmt.Println("uri=", uri)
 	start := time.Now().UTC()
-	hc := http.Client{}
+	hc := sharedHTTPClient
 	req, err := http.NewRequest("GET", uri, nil)
 	if err != nil {
 		fmt.Println("Error: GetConsulKeys:opening uri=", uri, " err=", err, " key=", key)
@@ -46,6 +46,7 @@ func GetConsulKeys(serverURI string, key string, sep string, dataCenter string) 
 		fmt.Println("Error: uri=", uri, " err=", err)
 		return nil
 	}
+	defer resp.Body.Close()
 
 	if resp.StatusCode != 200 {
 		fmt.Println("Error: GetConsulKeys: Expected Status Code 200, Got ", resp.StatusCode)
@@ -78,7 +79,7 @@ func GetConsulVal(serverURI string, key string, dataCenter string) (string, erro
 	}
 	//fmt.Println("uri=", uri)
 	start := time.Now().UTC()
-	hc := http.Client{}
+	hc := sharedHTTPClient
 	req, err := http.NewRequest("GET", uri, nil)
 	if err != nil {
 		msg := fmt.Errorf("Error: GetConsulVal: opening uri= %s err=%s  key=%s", uri, err, key)
@@ -92,6 +93,7 @@ func GetConsulVal(serverURI string, key string, dataCenter string) (string, erro
 		fmt.Println(msg)
 		return "", msg
 	}
+	defer resp.Body.Close()
 
 	if resp.StatusCode != 200 {
 		fmt.Println("Error: GetConsulVal: Expected Status Code 200, Got ", resp.StatusCode)
@@ -129,7 +131,7 @@ func DeleteConsulKey(serverURI string, key string, dataCenter string) (string, e
 	}
 	//fmt.Println("uri=", uri)
 	start := time.Now().UTC()
-	hc := http.Client{}
+	hc := sharedHTTPClient
 	req, err := http.NewRequest("DELETE", uri, nil)
 	if err != nil {
 		msg := fmt.Errorf("Error: DeleteConsulKey: opening uri= %s err=%s  key=%s", uri, err, key)
@@ -143,6 +145,7 @@ func DeleteConsulKey(serverURI string, key string, dataCenter string) (string, e
 		fmt.Println(msg)
 		return "", msg
 	}
+	defer resp.Body.Close()
 
 	if resp.StatusCode != 200 {
 
@@ -166,7 +169,7 @@ func SetConsulKey(serverURI string, key string, val string, dataCenter string) {
 	}
 	//fmt.Println("uri=", uri)
 	start := time.Now().UTC()
-	hc := http.Client{}
+	hc := sharedHTTPClient
 	req, err := http.NewRequest("PUT", uri, strings.NewReader(val))
 	if err != nil {
 		fmt.Println("Error: opening uri=", uri, " err=", err, " key=", key, "  val=", val)
@@ -178,6 +181,8 @@ func SetConsulKey(serverURI string, key string, val string, dataCenter string) {
 		fmt.Println("Error: uri=", uri, " err=", err)
 		return
 	}
+	defer resp.Body.Close()
+	io.Copy(io.Discard, resp.Body) // drain so the connection can be re-used
 
 	if resp.StatusCode != 200 {
 		fmt.Println("Error: Expected Status Code 200, Got ", resp.StatusCode)

@@ -14,6 +14,7 @@ import (
 
 	//"net/http"
 	"os"
+	"sort"
 	"strings"
 
 	//"time"
@@ -171,25 +172,112 @@ func logChangedItems(sdict map[string]string, fiName string, pargs *jutil.Parsed
 	//verboseFlg := pargs.Exists("verbose")
 }
 
-func saveValuesToConsul(sdict map[string]string, serverURI string, pargs *jutil.ParsedCommandArgs) {
+// saveValuesToConsul reads the current state of all relevant keys in one
+// recursive GET (including their ModifyIndex), prints a diff of what will
+// change and writes only the changed keys using check-and-set transactions
+// (up to 64 keys per HTTP request) over a re-used keep-alive connection.
+// Returns false when one or more keys could not be written.
+func saveValuesToConsul(sdict map[string]string, serverURI string, pargs *jutil.ParsedCommandArgs, dp *jutil.DiffPrinter) bool {
 	verboseFlg := pargs.Exists("verbose")
-	dc := pargs.Sval("dc", "")
+	dryRun := pargs.Exists("dryrun")
 	start := jutil.Nowms()
+	client := jutil.NewConsulClient(serverURI, pargs.Sval("dc", ""))
+
+	keys := make([]string, 0, len(sdict))
+	for k := range sdict {
+		keys = append(keys, k)
+	}
+	sort.Strings(keys)
+	prefix := pargs.Sval("prefix", jutil.CommonKeyPrefix(keys))
 	if verboseFlg {
-		fmt.Println("saveValuesToConsul ", serverURI, " numItems=", len(sdict))
-	}
-	for akey, aval := range sdict {
-		jutil.SetConsulKey(serverURI, akey, aval, dc)
+		fmt.Println("saveValuesToConsul ", serverURI, " numItems=", len(sdict), " readPrefix=", prefix)
 	}
 
+	current, err := client.GetTree(prefix)
+	if err != nil {
+		fmt.Println("ERROR: reading current values from", serverURI, " err=", err)
+		return false
+	}
+
+	fmt.Printf("\n=== %s ===\n", serverURI)
+	var writes []jutil.KVWrite
+	var adopted []string
+	added, changed, drifted := 0, 0, 0
+	for _, k := range keys {
+		newVal := sdict[k]
+		cur, exists := current[k]
+		switch {
+		case !exists:
+			dp.Added(k, newVal)
+			writes = append(writes, jutil.KVWrite{Key: k, Value: newVal, Index: 0})
+			added++
+		case cur.Value != newVal:
+			note := fmt.Sprintf("(config changed, ModifyIndex %d)", cur.ModifyIndex)
+			if !cur.Managed() {
+				// Value in Consul was not written by file2consul: someone
+				// edited it manually (or it predates file2consul tracking).
+				note = fmt.Sprintf("(DRIFT: modified outside file2consul, ModifyIndex %d)", cur.ModifyIndex)
+				drifted++
+			} else {
+				changed++
+			}
+			dp.Changed(k, cur.Value, newVal, note)
+			writes = append(writes, jutil.KVWrite{Key: k, Value: newVal, Index: cur.ModifyIndex})
+		case !cur.Managed():
+			// Same value but not (yet) fingerprinted, e.g. first run with
+			// this version or a manual write of the identical value.
+			// Re-write it so future manual edits can be detected.
+			adopted = append(adopted, k)
+			writes = append(writes, jutil.KVWrite{Key: k, Value: newVal, Index: cur.ModifyIndex})
+		}
+	}
+	unchanged := len(keys) - added - changed - drifted
+	if len(adopted) > 0 && verboseFlg {
+		fmt.Println("NOTE: start tracking (value unchanged):", adopted)
+	}
+	fmt.Printf("Plan: %d to add, %d changed in config, %d drifted (manual edit in Consul, will be restored), %d unchanged", added, changed, drifted, unchanged)
+	if len(adopted) > 0 {
+		fmt.Printf(" (%d of which get a tracking fingerprint)", len(adopted))
+	}
+	fmt.Println()
+
+	ok := true
+	if len(writes) == 0 {
+		fmt.Println("NOTE: Consul is up to date, nothing to write")
+	} else if dryRun {
+		fmt.Println("NOTE: -dryrun specified, nothing written")
+	} else {
+		res, err := client.WriteCAS(writes)
+		if res != nil {
+			fmt.Printf("Wrote %d keys in %d transaction(s)\n", len(res.Written), res.Requests)
+			conflictKeys := make([]string, 0, len(res.Conflicts))
+			for k := range res.Conflicts {
+				conflictKeys = append(conflictKeys, k)
+			}
+			sort.Strings(conflictKeys)
+			for _, k := range conflictKeys {
+				fmt.Println("ERROR: not written key=", k, " reason=", res.Conflicts[k])
+				ok = false
+			}
+		}
+		if err != nil {
+			fmt.Println("ERROR: writing to", serverURI, " err=", err)
+			ok = false
+		}
+	}
 	jutil.Elap("Save Values to Consul "+serverURI, start, jutil.Nowms())
-
+	return ok
 }
 
-func saveValuesToConsuls(sdict map[string]string, serverURIs []string, pargs *jutil.ParsedCommandArgs) {
+func saveValuesToConsuls(sdict map[string]string, serverURIs []string, pargs *jutil.ParsedCommandArgs) bool {
+	dp := jutil.NewDiffPrinter(pargs.Exists("nocolor"))
+	ok := true
 	for _, serverURI := range serverURIs {
-		saveValuesToConsul(sdict, serverURI, pargs)
+		if !saveValuesToConsul(sdict, serverURI, pargs, dp) {
+			ok = false
+		}
 	}
+	return ok
 }
 
 func main() {
@@ -199,8 +287,8 @@ func main() {
 
 	if len(args) < 2 { // || (pargs.Exists("h")) || (pargs.Exists("help")) {
 		msg := `EXAMPLE
-  file2consul -ENV=DEMO -COMPANY=ABC -APPNAME=file2consul-dumb -IN=data/config/simple/template::data/config/simple/prod::data/config/simple/uat::data/config/simple/joes-dev.prop.txt -uri=http://127.0.0.1:8500 -CACHE=data/{env}.CACHE.b64.txt
- 
+  file2consul -ENV=DEMO -COMPANY=ABC -APPNAME=file2consul-dumb -IN=data/config/simple/template::data/config/simple/prod::data/config/simple/uat::data/config/simple/joes-dev.prop.txt -uri=http://127.0.0.1:8500 -dryrun
+
   
    -IN=name of input parameter file or directory
        If named resource is directory will process all 
@@ -220,14 +308,13 @@ func main() {
         If seprated by ; will save to each server listed
 		defaults to http://127.0.0.1:8500 if not specified
 		
-   -CACHE = name of files to use as cache file.  This file is 
-     read and compared to the post processing set to determine
-	 what values need to be saved to consul.  It is also re-written
-	 and end of run when defined.  If you want to clear cache
-	 delete the file before running the utility.  This value
-	 is subjected to interpolation so you can use things like
-	 enviornment as part of file name.
-	
+   Only changed keys are written. The current state is read
+     from consul in one request per server and compared; keys
+     edited manually in consul (detected via a fingerprint in
+     the consul Flags field) are reported as DRIFT and restored.
+     Writes are check-and-set on ModifyIndex, batched up to 64
+     keys per /v1/txn request. -CACHE is deprecated and ignored.
+
    -PATHDELIM =  Delimiter to use when splitting list of 
      files, paths or URI for fields like -URI, -IN.   Defaults
 	 to :: when not set.
@@ -251,9 +338,18 @@ func main() {
      appname=myapp               in file 4 or command line
         --> logpath=/var/logs/test/myapp
 	
-   -DC  when set this value is passed to the data 
-     center attribute in the PUT call to consul. 
-	
+   -DC  when set this value is passed to the data
+     center attribute in the PUT call to consul.
+
+   -DRYRUN Read the current values from consul and print
+     the diff (old / new) but do not write anything.
+
+   -PREFIX Key prefix used for the single recursive read of
+     the current consul state. Defaults to the longest common
+     folder of all keys being written.
+
+   -NOCOLOR Disable coloured diff output (also honours NO_COLOR).
+
 		
    -appname = variable used for interpolation
    -env =  variable used for interpolation
@@ -271,11 +367,13 @@ func main() {
 	serverURIStr := pargs.Sval("uri", "http://127.0.0.1:8500") // need the basic string to support the NONE check
 	serverURIs := strings.Split(serverURIStr, pathDelim)
 	serverURIStrFlgChk := strings.ToUpper(serverURIStr)
-	cacheFiName := pargs.Interpolate(pargs.Sval("cache", ""))
+	if pargs.Exists("cache") {
+		fmt.Println("NOTE: -CACHE is deprecated and ignored; the delta is now computed against the live Consul state")
+	}
 	verboseFlg := pargs.Exists("verbose")
 	saveReadable := pargs.Interpolate(pargs.Sval("savereadable", "NONE"))
 	if verboseFlg {
-		fmt.Println("pathDelim=", pathDelim, " inPaths=", inPaths, " consul server URI=", serverURIs, " cacheFiName=", cacheFiName)
+		fmt.Println("pathDelim=", pathDelim, " inPaths=", inPaths, " consul server URI=", serverURIs)
 	}
 	inDict := loadInFiles(inPaths, pargs, true)
 	if pargs.Exists("selfinterpolate") {
@@ -286,45 +384,27 @@ func main() {
 	}
 
 	if serverURIStrFlgChk == "NONE" {
-		fmt.Println("NOTE: Skip save to Consul and update of Cache file because -uri == NONE")
+		fmt.Println("NOTE: Skip save to Consul because -uri == NONE")
 	}
 
-	if cacheFiName > "" {
-		// If the cache file is specified then we only want
-		// to send Delta to consul.
-		if jutil.Exists(cacheFiName) {
-			cacheDict := jutil.LoadDictFile(cacheFiName, true, pargs)
-			deltaDict := jutil.CompareStrDict(cacheDict, inDict)
-			if len(deltaDict) < 1 {
-				fmt.Println("NOTE: No Values have changed since cache last updated, Not need to update consul")
-			} else if serverURIStrFlgChk != "NONE" {
-				if verboseFlg {
-					fmt.Println("NOTE: Only need to save ", len(deltaDict), " items to Consul due to cache check")
-				}
-				saveValuesToConsuls(deltaDict, serverURIs, pargs)
-			}
-		} else if serverURIStrFlgChk != "NONE" {
-			// dictionary file did not exist yet so need to
-			// send entire set to consul.
-			saveValuesToConsuls(inDict, serverURIs, pargs)
-		}
-		if serverURIStrFlgChk != "NONE" {
-			jutil.SaveDictToFile(inDict, cacheFiName, true, pargs)
-		}
-	} else if serverURIStrFlgChk != "NONE" {
-		// NO Cache is specified so no need to save the
-		// values to consul
-		// save entire file set to Consul since
-		// we are not using the cache.
-		saveValuesToConsuls(inDict, serverURIs, pargs)
+	saveOK := true
+	if serverURIStrFlgChk != "NONE" {
+		// The delta is always computed against the live Consul state
+		// (one recursive read per server). No local cache file is used:
+		// manual edits in Consul are detected via the Flags fingerprint,
+		// reported and restored.
+		saveOK = saveValuesToConsuls(inDict, serverURIs, pargs)
 	}
 
 	if saveReadable != "NONE" {
 		// save a human readable file to allow easier debugging
 		jutil.SaveDictToFile(inDict, saveReadable, false, pargs)
 	}
+	if reqs, conns := jutil.HTTPStats(); reqs > 0 {
+		fmt.Printf("HTTP: %d request(s) over %d connection(s)\n", reqs, conns)
+	}
 	jutil.Elap("file2Consul complete run", start, jutil.Nowms())
-
-	//keys := jutil.GetConsulKeys(serverURIs[0], "", "+", "")
-	//fmt.Println(" keys=", keys)
+	if !saveOK {
+		os.Exit(1)
+	}
 } //main

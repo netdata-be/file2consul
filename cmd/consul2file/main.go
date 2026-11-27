@@ -78,25 +78,24 @@ func main() {
 		prefix = "" // map single slash to empty to make URI formatting easier
 	}
 
-	keys := jutil.GetConsulKeys(serverURI, "", "+", "")
-	fmt.Println(" keys=", keys)
 	if pargs.Exists("keysonly") {
+		keys := jutil.GetConsulKeys(serverURI, "", "+", "")
+		fmt.Println(" keys=", keys)
 		jutil.SaveStrsToFile(keys, out, false, pargs)
 	} else {
 
-		tout := make(map[string]string)
-		for ndx, key := range keys {
-			val, err := jutil.GetConsulVal(serverURI, key, "")
-			if err != nil {
-				fmt.Printf("ndx=%d err=%s key=%s val=%s\n", ndx, err, key, val)
+		// One recursive request instead of one GET per key.
+		tree, err := jutil.NewConsulClient(serverURI, pargs.Sval("dc", "")).GetTree(prefix)
+		if err != nil {
+			fmt.Println("ERROR: reading consul err=", err)
+			os.Exit(1)
+		}
+		tout := make(map[string]string, len(tree))
+		for key, e := range tree {
+			if verboseFlg {
+				fmt.Printf("key=%s val=%s\n", key, e.Value)
 			}
-
-			fmt.Printf("ndx=%d key=%s val=%s\n", ndx, key, val)
-			// Parse value input with JSON
-			tout[key] = val
-			//if b64Val {
-			//saveStr = key + "=" + base64.StdEncoding.EncodeToString([]byte(val)) + "\n"
-			//}
+			tout[key] = e.Value
 		}
 
 		jutil.SaveDictToFile(tout, out, b64Flg, pargs)

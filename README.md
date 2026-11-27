@@ -28,7 +28,7 @@ environments.
 > Look at the sample configuration files in [data/config/simple](data/config/simple) they are the best way to learn about how to use file2consule to reduce manual work. 
 
 ```sh
-file2consul -ENV=PROD -COMPANY=ABC -APPNAME=peopleSearch -IN=data/config/simple/template::data/config/simple/prod -uri=http://127.0.0.1:8500 -CACHE=data/{env}.{appname}.CACHE.b64.txt  -savereadable=data/{env}.lastrun.txt.ini -printlines -verbose 
+file2consul -ENV=PROD -COMPANY=ABC -APPNAME=peopleSearch -IN=data/config/simple/template::data/config/simple/prod -uri=http://127.0.0.1:8500 -savereadable=data/{env}.lastrun.txt.ini -printlines -verbose 
 
 #Command may be shown as wrapped but it is really one longer command.
 
@@ -59,18 +59,21 @@ file2consul -ENV=PROD -COMPANY=ABC -APPNAME=peopleSearch -IN=data/config/simple/
         server listed defaults to http://127.0.0.1:8500
         if not specified.   When set to NONE will 
         run input and compute outputs but will not 
-        update consul and will not write to
-        local cache file.
-	
-   -CACHE = name of files to use as cache file.  This
-      file is read and compared to the post processing 
-      key / value set to determine what values need to
-      be saved to consul.  It is also re-written
-	  and end of run when defined.  To clear cache
-	  delete the file before running the utility.
-      This value is interpolated so you can use variables 
-      things like enviornment as part of file name.
-      will not be written even -URI=NONE.
+        update consul.
+
+   -DRYRUN = read the current state from consul and print
+      the diff (old / new values) without writing anything.
+
+   -PREFIX = key prefix used for the single recursive read
+      of the current consul state. Defaults to the longest
+      common folder of all keys being written.
+
+   -NOCOLOR = disable coloured diff output (NO_COLOR is
+      honoured too; colour is off when not on a terminal).
+
+   -DC = datacenter passed to consul.
+
+   -CACHE = deprecated and ignored (see "Change detection").
 
    -PATHDELIM =  Delimiter to use when splitting list of 
        files, paths or URI for fields like -URI, -IN.   
@@ -113,8 +116,23 @@ file2consul -ENV=JTEST -COMPANY=ACME -APPNAME=peopleSearch -IN=data/config/simpl
 
 #Command may be shown as wrapped but it is really one longer command.   
 
-#NOTE: Absence of cache command will cause all of consul values to be udpated every time. 
 ```
+
+## Change detection
+
+No local cache file is used. For every server in `-URI`:
+
+1. **One read**: `GET /v1/kv/<prefix>?recurse` fetches all current values with their `ModifyIndex` and `Flags`.
+2. **Diff**: each desired key is compared with the live value and printed:
+   * `+ key` new key
+   * `~ key (config changed)` value changed in the input files
+   * `~ key (DRIFT: modified outside file2consul)` someone edited the key directly in consul; it is reported and restored
+   * changed lines are diffed word by word: only the differing words are highlighted (red/green background on a terminal, `[-old-]{+new+}` markers when piped)
+   * for large values (e.g. `@file` includes) only 3 lines of context around each change are shown
+3. **Bulk write**: only changed keys are sent through the transaction API (`PUT /v1/txn`), up to 64 keys per request. Every write is a check-and-set on the `ModifyIndex` that was read, so a key changed by someone else during the run is not overwritten but reported as a conflict (exit code 1; re-run to apply).
+4. **Connection re-use**: one keep-alive HTTP client (HTTP/2 when the server offers it) is shared by all requests, so the TLS handshake happens once per server. The run ends with `HTTP: N request(s) over M connection(s)`.
+
+Drift detection works because file2consul stores a fingerprint (FNV-64a hash of the value) in the consul `Flags` field of each key it writes. A write made outside file2consul (UI, `consul kv put`, API) resets or mismatches that fingerprint. On the first run with this version, keys with the correct value but no fingerprint are re-written once to start tracking them. Do not use `Flags` for other purposes on keys managed by file2consul.
 
 ### Simple Operation of Dumb version without Inheritance
 
@@ -219,6 +237,7 @@ git clone https://github.com/joeatbayes/file2consul.git
 
 * Build all executables into the current directory with `go build -o . ./cmd/...` (or run [makeGO.sh](makeGO.sh) on Linux/macOS, [makeGO.bat](makeGO.bat) on Windows). This produces `file2consul`, `consul2file` and `file2consul-dumb` (`.exe` on Windows).
 * Or install directly: `go install github.com/joeatbayes/file2consul/cmd/file2consul@latest`
+* Run the tests with `go test ./...`. The Consul integration test runs only when `F2C_TEST_CONSUL` points at a Consul server, e.g. `F2C_TEST_CONSUL=http://127.0.0.1:8500 go test ./...` against `consul agent -dev`.
 * The file2Consule [executable](http://www.linfo.org/executable.html) can be copied to any location in the [search PATH](http://www.linfo.org/path_env_var.html).  It will always look for files relative to the [current working directory](http://www.informit.com/articles/article.aspx?p=2468330&seqNum=15) unless the paths specified on the command line are [absolute paths](https://www.linux.com/blog/absolute-path-vs-relative-path-linuxunix).   We generally leave our in the same directory where we downloaded the repository to make it easy access our sample input files.
 
 ## Main Files
