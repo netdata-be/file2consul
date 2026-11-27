@@ -248,3 +248,19 @@ func TestBuildPlanUntrackedVsDrift(t *testing.T) {
 		t.Errorf("mismatch: %+v", plan)
 	}
 }
+
+func TestGitLabBanner(t *testing.T) {
+	in := writeInput(t, "app/k=v")
+	code, stdout, stderr := runCmd(t, "-in="+in, "-uri=NONE", "-gitlab", "-env=uat", "-var", "path=customers/acme/x", "-var", "Region=eu", "-prefix=app/")
+	if code != 0 {
+		t.Fatalf("code=%d stderr=%q", code, stderr)
+	}
+	want := "#### File2consul prefix: app/  ##\n" +
+		"# env    : uat                 ##\n" +
+		"# path   : customers/acme/x    ##\n" +
+		"# region : eu                  ##\n" +
+		"#################################\n"
+	if !strings.HasPrefix(stdout, want) {
+		t.Fatalf("stdout =\n%s\nwant prefix\n%s", stdout, want)
+	}
+}

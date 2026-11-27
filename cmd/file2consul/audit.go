@@ -155,6 +155,33 @@ type keyIndexEntry struct {
 	Action      string `json:"action"`
 	ModifyIndex uint64 `json:"modify_index,omitempty"`
 	Record      string `json:"record"`
+	// Value is the value after the change (for "pruned": the value that
+	// was deleted). Nil for entries written before 1.0.3, or when it was
+	// dropped to keep the history below the Consul value size limit.
+	Value        *string `json:"value,omitempty"`
+	ValueDropped bool    `json:"value_dropped,omitempty"`
+}
+
+// capHistory keeps the encoded history below the Consul value limit by
+// dropping values of the oldest entries first, then the oldest entries.
+func capHistory(h []keyIndexEntry) []byte {
+	for {
+		data, _ := json.Marshal(h)
+		if len(data) <= maxAuditBytes || len(h) == 0 {
+			return data
+		}
+		dropped := false
+		for i := len(h) - 1; i >= 0; i-- {
+			if h[i].Value != nil {
+				h[i].Value, h[i].ValueDropped = nil, true
+				dropped = true
+				break
+			}
+		}
+		if !dropped {
+			h = h[:len(h)-1]
+		}
+	}
 }
 
 // auditKey returns a unique, time-sortable key for a record.
@@ -175,8 +202,9 @@ const DefaultAuditHistory = 20
 
 // writeAudit stores the run record and prepends an entry to the history
 // of every key that was written or deleted, keeping the newest
-// historyLen entries. It returns the record key.
-func writeAudit(c *consul.Client, prefix, keysPrefix string, now time.Time, server int, rec auditRecord, historyLen int) (string, error) {
+// historyLen entries. values holds the value per key to store in the
+// history. It returns the record key.
+func writeAudit(c *consul.Client, prefix, keysPrefix string, now time.Time, server int, rec auditRecord, values map[string]string, historyLen int) (string, error) {
 	key := auditKey(prefix, now, server)
 	if err := c.Create(key, string(encodeAudit(rec))); err != nil {
 		return key, err
@@ -203,10 +231,12 @@ func writeAudit(c *consul.Client, prefix, keysPrefix string, now time.Time, serv
 			PipelineID: rec.PipelineID, Pipeline: rec.Pipeline, JobID: rec.JobID, Job: rec.Job,
 			Runner: rec.Runner, Action: ch.Action, ModifyIndex: ch.ModifyIndex, Record: key,
 		}
+		if v, ok := values[ch.Key]; ok {
+			entry.Value = &v
+		}
 		history := append([]keyIndexEntry{entry}, existing[ch.Key]...)
 		history = history[:min(len(history), max(historyLen, 1))]
-		data, _ := json.Marshal(history)
-		ops = append(ops, consul.Op{Key: indexPrefix(prefix) + ch.Key, Value: string(data), Force: true})
+		ops = append(ops, consul.Op{Key: indexPrefix(prefix) + ch.Key, Value: string(capHistory(history)), Force: true})
 	}
 	res, err := c.WriteCAS(ops)
 	if err == nil && len(res.Conflicts) > 0 {

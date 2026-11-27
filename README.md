@@ -106,7 +106,17 @@ No local cache file is used. For every server in `-URI`:
 
 ### GitLab CI
 
-With `-gitlab` the job log stays short: the diff and the plan are shown (with several `-uri` servers, one section per server), warnings and errors are shown immediately, `-dryrun` is marked with a yellow notice, and info/debug logs are collected in a collapsed **Details** section at the end. Colours are enabled because GitLab renders them (`-nocolor` or `NO_COLOR` turn them off).
+With `-gitlab` the job log starts with a banner listing the prefix and all interpolation variables:
+
+```
+#### File2consul prefix: customers/acme/platform/config/uat/  ##
+# env     : uat                                                     ##
+# company : acme                                                  ##
+# path    : customers/acme/platform/config/uat                ##
+######################################################################
+```
+
+The rest of the job log stays short: the diff and the plan are shown (with several `-uri` servers, one section per server), warnings and errors are shown immediately, `-dryrun` is marked with a yellow notice, and info/debug logs are collected in a collapsed **Details** section at the end. Colours are enabled because GitLab renders them (`-nocolor` or `NO_COLOR` turn them off).
 
 ```yaml
 consul-config:
@@ -151,9 +161,9 @@ A run record:
 }
 ```
 
-Each entry in a key's history holds the same identification (time, user, commit, pipeline, job, runner) plus the action, the `modify_index` written and a link to the run record.
+Each entry in a key's history holds the same identification (time, user, commit, pipeline, job, runner) plus the action, the `modify_index` written, a link to the run record and the **value** after the change (for `pruned`: the deleted value). If a history would exceed Consul's 512 KiB value limit, the values of the oldest entries are dropped first (`value_dropped`).
 
-**In the output**, every key that changes is listed in an **Audit trail** section (collapsed with `-gitlab`) with its 5 most recent changes:
+**In the output**, every key that changes is listed in an **Audit trail** section (collapsed with `-gitlab`) with its 5 most recent changes and their values. One-line values are shown inline; longer values are in their own collapsed section:
 
 ```
 Audit trail (2 changed key(s))
@@ -166,7 +176,7 @@ Audit trail (2 changed key(s))
 ```
 
 * `user` is `GITLAB_USER_LOGIN`: whoever started the pipeline (for a merge, the person who merged; for a schedule, its owner). Outside GitLab it is `$USER`.
-* Values are never stored (they may be secrets); they are in Git and in the job log.
+* Key histories contain values, which may be secrets: give the audit prefix ACL rules at least as strict as the configuration itself. Run records contain no values.
 * For drift, the trail shows which pipeline wrote the value and that it was changed afterwards, not who made the manual edit.
 * The record and index are written right after the changes. If that fails, the run exits 1.
 * Audit keys are never compared or pruned, also when they are under `-prefix`. The Consul token needs write access to the audit prefix.

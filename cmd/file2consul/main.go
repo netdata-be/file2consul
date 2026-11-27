@@ -4,6 +4,7 @@
 package main
 
 import (
+	"cmp"
 	"errors"
 	"flag"
 	"fmt"
@@ -207,6 +208,11 @@ func run(args []string, stdout, stderr io.Writer) int {
 			vars.Set(name, val)
 		}
 	}
+	if o.gitlab {
+		for _, line := range cli.Banner("File2consul prefix: "+cmp.Or(o.prefix, "(auto)"), bannerRows(vars)) {
+			fmt.Fprintln(stdout, line)
+		}
+	}
 
 	start := time.Now()
 	loader := &config.Loader{Vars: vars, Log: log, PrintLines: o.printLines}
@@ -390,7 +396,15 @@ func syncServer(server int, uri string, desired map[string]string, o *options, p
 		log.Error("writing failed", "error", err)
 	}
 	if o.auditPrefix != "" && res != nil && len(res.Written)+len(res.Conflicts) > 0 {
-		key, err := writeAudit(client, o.auditPrefix, prefix, now, server, buildAuditRecord(now, uri, prefix, o.env, plan, res), o.auditHistory)
+		values := make(map[string]string, len(plan))
+		for _, c := range plan {
+			if c.kind == kindDelete {
+				values[c.key] = c.old // the value that was deleted
+			} else {
+				values[c.key] = c.new
+			}
+		}
+		key, err := writeAudit(client, o.auditPrefix, prefix, now, server, buildAuditRecord(now, uri, prefix, o.env, plan, res), values, o.auditHistory)
 		if err != nil {
 			log.Error("writing audit record failed", "prefix", o.auditPrefix, "error", err)
 			ok = false
@@ -444,7 +458,7 @@ func printAuditTrail(server int, c *consul.Client, o *options, prefix string, pl
 	} else {
 		fmt.Fprintln(stdout, header+":")
 	}
-	for _, k := range keys {
+	for i, k := range keys {
 		h := histories[k]
 		switch {
 		case len(h) == 0:
@@ -455,11 +469,61 @@ func printAuditTrail(server int, c *consul.Client, o *options, prefix string, pl
 		default:
 			fmt.Fprintf(stdout, "  %s:\n", k)
 		}
-		for _, e := range h[:min(len(h), auditShown)] {
+		for j, e := range h[:min(len(h), auditShown)] {
 			fmt.Fprintf(stdout, "    %s\n", describeWriter(e))
+			printAuditValue(stdout, o.gl, fmt.Sprintf("%s_%d_%d", name, i, j), e)
 		}
 		if len(h) > auditShown {
 			fmt.Fprintf(stdout, "    ... %d older change(s) in %s%s\n", len(h)-auditShown, indexPrefix(o.auditPrefix), k)
 		}
 	}
+}
+
+// printAuditValue prints the value stored with a history entry: inline
+// when it is one line, otherwise in a collapsed GitLab section (or
+// indented without -gitlab).
+func printAuditValue(stdout io.Writer, gl *cli.GitLab, section string, e keyIndexEntry) {
+	label := "value"
+	if e.Action == actionName(kindDelete) {
+		label = "deleted value"
+	}
+	switch {
+	case e.ValueDropped:
+		fmt.Fprintf(stdout, "      %s: (not kept, history too large)\n", label)
+		return
+	case e.Value == nil:
+		return
+	}
+	lines := strings.Split(strings.ReplaceAll(*e.Value, "\r\n", "\n"), "\n")
+	if len(lines) == 1 {
+		fmt.Fprintf(stdout, "      %s: %s\n", label, lines[0])
+		return
+	}
+	header := fmt.Sprintf("      %s (%d lines)", label, len(lines))
+	if gl != nil {
+		gl.Start(section, header, true)
+		defer gl.End(section)
+	} else {
+		fmt.Fprintln(stdout, header+":")
+	}
+	for _, l := range lines {
+		fmt.Fprintln(stdout, "        "+l)
+	}
+}
+
+// bannerRows lists all interpolation variables: env, company and appname
+// first, then the -var variables by name.
+func bannerRows(vars config.Vars) [][2]string {
+	var rows [][2]string
+	for _, name := range []string{"env", "company", "appname"} {
+		if v, ok := vars[name]; ok {
+			rows = append(rows, [2]string{name, v})
+		}
+	}
+	for _, name := range slices.Sorted(maps.Keys(vars)) {
+		if name != "env" && name != "company" && name != "appname" {
+			rows = append(rows, [2]string{name, vars[name]})
+		}
+	}
+	return rows
 }

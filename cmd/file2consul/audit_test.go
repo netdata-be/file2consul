@@ -173,6 +173,9 @@ func TestAuditIntegration(t *testing.T) {
 	if len(h) != 3 || h[0].PipelineID != "2002" || h[1].PipelineID != "2001" || h[2].PipelineID != "2000" {
 		t.Fatalf("history after 3 changes, cap 3 = %+v", h)
 	}
+	if h[0].Value == nil || *h[0].Value != "v4" || h[2].Value == nil || *h[2].Value != "v2" {
+		t.Fatalf("values not stored in history: %+v", h)
+	}
 }
 
 func TestParseHistoryReadsOldSingleEntry(t *testing.T) {
@@ -186,5 +189,26 @@ func TestParseHistoryReadsOldSingleEntry(t *testing.T) {
 	}
 	if h := parseHistory("garbage"); h != nil {
 		t.Fatalf("garbage: %+v", h)
+	}
+}
+
+func TestCapHistoryDropsOldestValuesFirst(t *testing.T) {
+	big := strings.Repeat("x", 200*1024)
+	var h []keyIndexEntry
+	for i := range 4 {
+		v := big
+		h = append(h, keyIndexEntry{Time: fmt.Sprint(i), Action: "config changed", Value: &v})
+	}
+	var back []keyIndexEntry
+	data := capHistory(h)
+	if err := json.Unmarshal(data, &back); err != nil {
+		t.Fatal(err)
+	}
+	if len(data) > maxAuditBytes || len(back) != 4 {
+		t.Fatalf("size=%d entries=%d", len(data), len(back))
+	}
+	// Newest values kept, oldest dropped and marked.
+	if back[0].Value == nil || back[1].Value == nil || back[3].Value != nil || !back[3].ValueDropped {
+		t.Fatalf("got %+v", back)
 	}
 }
