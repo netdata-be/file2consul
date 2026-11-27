@@ -275,3 +275,16 @@ func TestExcludeFlagValidation(t *testing.T) {
 		t.Fatalf("exclude = %v err=%v", o.exclude, err)
 	}
 }
+
+func TestUnresolvedPlaceholders(t *testing.T) {
+	in := writeInput(t, "{env}/a={pth}/x\n{env}/b=${HOME} {{ .Name }}\n")
+	code, _, stderr := runCmd(t, "-in="+in, "-uri=NONE", "-env=uat")
+	if code != 0 || !strings.Contains(stderr, "level=WARN msg=\"unresolved placeholder\" key=uat/a placeholders=pth") ||
+		!strings.Contains(stderr, "in.txt:1") || strings.Contains(stderr, "uat/b") {
+		t.Fatalf("warning: code=%d stderr=%q", code, stderr)
+	}
+	code, stdout, stderr := runCmd(t, "-in="+in, "-uri=http://127.0.0.1:1", "-env=uat", "-strict")
+	if code != 1 || !strings.Contains(stderr, "level=ERROR") || !strings.Contains(stderr, "nothing written") || stdout != "" {
+		t.Fatalf("strict: code=%d stdout=%q stderr=%q", code, stdout, stderr)
+	}
+}

@@ -46,6 +46,7 @@ Flag names are case-insensitive (`-ENV` and `-env` both work). Run `file2consul 
 | `-uri` | Consul server(s), separated by `-pathdelim`. Default `http://127.0.0.1:8500`. `NONE` loads and checks the input without contacting Consul. |
 | `-env`, `-company`, `-appname` | Values for `{env}`, `{company}`, `{appname}`. |
 | `-var name=value` | Any other interpolation variable; repeatable. |
+| `-strict` | Treat input warnings (unresolved placeholders, invalid values) as errors: the run stops before anything is written. |
 | `-dryrun` | Show the diff but write nothing. |
 | `-prune` | Delete keys under `-prefix` that are not in the config. Requires `-prefix` to be a folder ending in `/`. See [Pruning](#pruning). |
 | `-prefix` | Key prefix read from Consul to compare against. Default: longest common folder of all keys. Keys outside the prefix are read one by one and compared as usual; they are never pruned. |
@@ -67,6 +68,8 @@ Flag names are case-insensitive (`-ENV` and `-env` both work). Run `file2consul 
 The Consul token is read from `CONSUL_HTTP_TOKEN`.
 
 **Exit codes:** `0` success, `1` error (input errors, Consul errors, conflicts), `2` usage error.
+
+**Unresolved placeholders.** After interpolation, any `{name}` left in a key or value (a typo such as `{pth}`, or a missing `-var`) is reported with the file and line it comes from. Other syntaxes are ignored: `${name}`, `#{name}`, `%{name}`, `{{ … }}` templates and JSON. It is a warning; with `-strict` the run stops.
 
 **Input errors stop the run.** A missing input path, an unreadable file or a missing `@include` file is reported and nothing is written to Consul. Lines without `=` are ignored with one warning per file.
 

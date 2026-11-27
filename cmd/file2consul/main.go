@@ -80,6 +80,7 @@ type options struct {
 	vars                                                varFlag
 	exclude                                             listFlag
 	dryRun, verbose, printLines, selfInterpolate        bool
+	strict                                              bool
 	noColor, prune, gitlab                              bool
 	context                                             int
 	auditPrefix, auditKeepText                          string
@@ -115,6 +116,7 @@ func parseArgs(args []string, stderr io.Writer) (*options, error) {
 	fs.Var(o.vars, "var", "interpolation variable `name=value` (repeatable)")
 	fs.Var(&o.exclude, "exclude", "glob `pattern` for files to skip in input directories, e.g. '*.md' (repeatable or comma-separated)")
 	fs.BoolVar(&o.dryRun, "dryrun", false, "show the changes but do not write to Consul")
+	fs.BoolVar(&o.strict, "strict", false, "treat input warnings (unresolved {placeholders}, suspicious values) as errors: nothing is written")
 	fs.BoolVar(&o.prune, "prune", false, "delete keys under -prefix that are not in the config (requires -prefix)")
 	fs.BoolVar(&o.selfInterpolate, "selfinterpolate", false, "also use the loaded properties as variables (after inheritance)")
 	fs.BoolVar(&o.verbose, "verbose", false, "debug logging")
@@ -247,6 +249,10 @@ func run(args []string, stdout, stderr io.Writer) int {
 	}
 	if o.selfInterpolate {
 		desired = config.SelfInterpolate(desired, vars)
+	}
+	if !checkInput(desired, loader.Origins, o.strict, log) {
+		log.Error("input check failed (-strict); nothing written to Consul")
+		return 1
 	}
 	log.Debug("input loaded", "keys", len(desired), "duration", time.Since(start).Round(time.Microsecond))
 
@@ -547,4 +553,24 @@ func bannerRows(vars config.Vars) [][2]string {
 		}
 	}
 	return rows
+}
+
+// checkInput reports problems in the loaded keys and values. Warnings
+// become errors with -strict. It returns false when there are errors.
+func checkInput(desired map[string]string, origins map[string]config.Origin, strict bool, log *slog.Logger) bool {
+	ok := true
+	report := func(msg string, args ...any) {
+		if strict {
+			log.Error(msg, args...)
+			ok = false
+		} else {
+			log.Warn(msg, args...)
+		}
+	}
+	for _, k := range slices.Sorted(maps.Keys(desired)) {
+		if names := append(config.Leftovers(k), config.Leftovers(desired[k])...); len(names) > 0 {
+			report("unresolved placeholder", "key", k, "placeholders", strings.Join(names, ","), "defined_at", origins[k].String())
+		}
+	}
+	return ok
 }
