@@ -53,6 +53,7 @@ Flag names are case-insensitive (`-ENV` and `-env` both work). Run `file2consul 
 | `-dc` | Consul datacenter. |
 | `-pathdelim` | Separator for `-in` and `-uri`. Default `::`. |
 | `-gitlab` | GitLab CI output, see [GitLab CI](#gitlab-ci). |
+| `-context=N` | Unchanged lines shown around each change in multi-line values (default 0). |
 | `-nocolor` | No colours in the diff (`NO_COLOR` is honoured too). |
 | `-verbose` | Debug logging. |
 | `-printlines` | Log every input line. |
@@ -96,7 +97,7 @@ No local cache file is used. For every server in `-URI`:
    * `~ key (config changed)` value changed in the input files
    * `~ key (DRIFT: modified outside file2consul)` someone edited the key directly in consul; it is reported and restored
    * changed lines are diffed word by word: only the differing words are highlighted (red/green background on a terminal, `[-old-]{+new+}` markers when piped)
-   * for large values (e.g. `@file` includes) only 3 lines of context around each change are shown
+   * unchanged lines of multi-line values (e.g. `@file` includes) are folded into `N unchanged context lines`; `-context=N` shows N lines around each change
 3. **Bulk write**: only changed keys are sent through the transaction API (`PUT /v1/txn`), as many per request as Consul allows: 128 operations and 512 KiB (`txn_max_req_len`) by default. When a server answers 413 with a lower limit (older Consul allows 64 operations), that limit is used and the batch is split again. A value too large for a transaction is written with a single check-and-set `PUT /v1/kv/<key>`. Every write is a check-and-set on the `ModifyIndex` that was read, so a key changed by someone else during the run is not overwritten but reported as a conflict (exit code 1; re-run to apply).
 4. **Connection re-use**: one keep-alive HTTP client (HTTP/2 when the server offers it) is shared by all requests, so the TLS handshake happens once per server. The run ends with a log line `msg=done http_requests=N connections=M`.
 

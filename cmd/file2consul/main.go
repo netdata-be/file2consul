@@ -60,6 +60,7 @@ type options struct {
 	vars                                                varFlag
 	dryRun, verbose, printLines, selfInterpolate        bool
 	noColor, prune, gitlab                              bool
+	context                                             int
 }
 
 var (
@@ -93,6 +94,7 @@ func parseArgs(args []string, stderr io.Writer) (*options, error) {
 	fs.BoolVar(&o.verbose, "verbose", false, "debug logging")
 	fs.BoolVar(&o.printLines, "printlines", false, "log every input line")
 	fs.BoolVar(&o.noColor, "nocolor", false, "disable coloured diff output (NO_COLOR is honoured too)")
+	fs.IntVar(&o.context, "context", diff.DefaultContext, "unchanged lines shown around each change in multi-line values")
 	fs.BoolVar(&o.gitlab, "gitlab", false, "GitLab CI output: diff, plan, warnings and errors visible; info/debug logs in a collapsed section; colours on")
 	fs.StringVar(&o.cache, "cache", "", "deprecated and ignored")
 
@@ -212,6 +214,7 @@ func run(args []string, stdout, stderr io.Writer) int {
 
 	color := !o.noColor && (cli.ColorEnabled(stdout) || (o.gitlab && os.Getenv("NO_COLOR") == ""))
 	printer := diff.NewPrinter(stdout, color)
+	printer.Context = max(o.context, 0)
 	ok := true
 	for i, uri := range strings.Split(o.uri, o.pathDelim) {
 		if gl != nil {

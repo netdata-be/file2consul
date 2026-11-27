@@ -13,11 +13,13 @@ const (
 	colGreen   = "\x1b[32m"
 	colCyan    = "\x1b[36m"
 	colDim     = "\x1b[2m"
-	colRedHL   = "\x1b[1;37;41m" // bold white on red: removed words
-	colGreenHL = "\x1b[1;30;42m" // black on green: added words
+	colRedHL   = "\x1b[38;5;15;48;5;88m" // white on dark red: removed words
+	colGreenHL = "\x1b[38;5;15;48;5;28m" // white on dark green: added words
 	colReset   = "\x1b[0m"
 
-	diffContext = 3 // unchanged lines shown around each change
+	// DefaultContext is the number of unchanged lines shown around each
+	// change; the rest is folded into "N unchanged context lines".
+	DefaultContext = 0
 )
 
 // Printer prints old/new values of Consul keys as a line diff with
@@ -31,7 +33,7 @@ type Printer struct {
 // NewPrinter returns a printer writing to w. With color false the
 // changed words are marked as [-old-] and {+new+}.
 func NewPrinter(w io.Writer, color bool) *Printer {
-	return &Printer{Out: w, Color: color, Context: diffContext}
+	return &Printer{Out: w, Color: color, Context: DefaultContext}
 }
 
 // maxPrunedLines caps how much of a pruned value is shown.
@@ -141,7 +143,7 @@ func (d *Printer) printFolded(lines []renderedLine) {
 			for ; i < len(lines) && !keep[i]; i++ {
 				n++
 			}
-			fmt.Fprintln(d.Out, d.c(colDim, fmt.Sprintf("      ... %d unchanged line(s) ...", n)))
+			fmt.Fprintln(d.Out, "    "+unchangedText(n))
 			continue
 		}
 		l := lines[i]
@@ -424,4 +426,11 @@ func lcsDiff(a []string, b []string) []lineOp {
 		ops = append(ops, lineOp{'+', b[j]})
 	}
 	return ops
+}
+
+func unchangedText(n int) string {
+	if n == 1 {
+		return "1 unchanged context line"
+	}
+	return fmt.Sprintf("%d unchanged context lines", n)
 }
