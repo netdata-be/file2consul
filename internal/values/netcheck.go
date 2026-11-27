@@ -105,12 +105,16 @@ func CheckByKeyName(key, value string) []Problem {
 	return problems
 }
 
-// netItems returns the values to check: a JSON array of strings is read
+// netItems returns the values to check (none for a #directive value): a
+// JSON array of strings is read
 // as a list, a JSON string ("…") is unquoted, plural names may hold a
 // comma/space separated list. Empty values and values with templates or
 // placeholders are not checked.
 func netItems(value string, list bool) []string {
 	v := strings.TrimSpace(value)
+	if directive.MatchString(v) {
+		return nil // e.g. #includeConsulKey or #vaultPath: handled by other tools
+	}
 	var items []string
 	var arr []any
 	var str string
@@ -140,6 +144,10 @@ func netItems(value string, list bool) []string {
 	}
 	return out
 }
+
+// directive matches values that start with a "#word" directive for
+// another tool, such as #includeConsulKey, #vaultPath or #vaultSecret.
+var directive = regexp.MustCompile(`^#[A-Za-z]`)
 
 var hostnameRe = regexp.MustCompile(`^(?i)[a-z0-9_]([a-z0-9_-]{0,61}[a-z0-9_])?(\.[a-z0-9_]([a-z0-9_-]{0,61}[a-z0-9_])?)*\.?$`)
 

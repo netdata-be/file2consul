@@ -112,6 +112,10 @@ func TestCheckByKeyName(t *testing.T) {
 		{"app/ingress/trusted_ips", `["10.67.0.205", "10.67.0.999"]`, true},
 		{"app/alertmanager-url", `"am.service.consul:9093"`, true},
 		{"app/registry/address", "registry.example.com:http/x", true},
+		// #directives for other tools are not checked.
+		{"app/dams-storage/service/endpoints", "#includeConsulKey customers/acme/iot/config/uat foo", false},
+		{"app/db_url", "#vaultSecret secrets/app/db", false},
+		{"app/node_ips", "#includeConsulKey app/ips", false},
 		{"app/ingress/trusted_ips", `["10.67.0.205", "10.67.0.206",]`, false}, // invalid JSON: reported by the JSON check only
 		{"app/backend_ports", `[8080, 8443, 70000]`, true},
 		{"app/http_port", "8080", false},

@@ -95,7 +95,7 @@ The Consul token is read from `CONSUL_HTTP_TOKEN`.
 
 An invalid value is an error: the run stops before anything is written. 
 
-**Checks by key name** (warnings; errors with `-strict`): the last word of a key name says what its value should be. A JSON array (`["10.0.0.1", "10.0.0.2"]`) is checked item by item and a JSON string (`"…"`) is unquoted first; plural names (`…_cidrs`, `…_hosts`) also accept a comma, space or newline separated list. Empty values and values with templates or placeholders are skipped.
+**Checks by key name** (warnings; errors with `-strict`): the last word of a key name says what its value should be. A JSON array (`["10.0.0.1", "10.0.0.2"]`) is checked item by item and a JSON string (`"…"`) is unquoted first; plural names (`…_cidrs`, `…_hosts`) also accept a comma, space or newline separated list. Empty values, values with templates or placeholders, and values starting with a `#directive` for another tool (`#includeConsulKey`, `#vaultPath`, `#vaultSecret`, …) are skipped.
 
 | Key name ends in | Value must be |
 |---|---|
