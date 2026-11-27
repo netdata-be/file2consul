@@ -1,106 +1,121 @@
-/*
-	consoleSaveKeys.go
-
-Save the list of keys in the current Consul
-// NOTE:  Not sure how many keys can be returned in a single call.
-
-// TODO: TEST with very large key set. If a problem then Modify
-//  to walk by level so we never get more than one folder at a time.
-*/
+// Command consul2file saves the keys and values below a Consul prefix to
+// a local key=value file (one recursive request).
 package main
 
 import (
-	//"bufio"
+	"errors"
+	"flag"
 	"fmt"
-
-	"github.com/joeatbayes/file2consul/internal/jutil"
-
-	//"net/http"
+	"io"
+	"maps"
 	"os"
-	//"strings"
-	//"time"
-	//"net/url"
-	//"path/filepath"
+	"slices"
+
+	"github.com/joeatbayes/file2consul/internal/cli"
+	"github.com/joeatbayes/file2consul/internal/config"
+	"github.com/joeatbayes/file2consul/internal/consul"
 )
 
+const usageHeader = `Usage: consul2file -out=<file> [flags]
+
+Saves the Consul keys below -prefix to a local key=value file, sorted by
+key. Newlines in values are written as tabs unless -b64 or -urlencode is
+given. The Consul token is read from CONSUL_HTTP_TOKEN.
+
+Example:
+  consul2file -out=data/consul-save-key.txt -uri=http://127.0.0.1:8500 -prefix=PROD/
+
+Flags:
+`
+
+type options struct {
+	out, uri, prefix, dc     string
+	keysOnly, b64, urlEncode bool
+	verbose                  bool
+}
+
+var errUsage = errors.New("usage")
+
+func parseArgs(args []string, stderr io.Writer) (*options, error) {
+	o := &options{}
+	fs := flag.NewFlagSet("consul2file", flag.ContinueOnError)
+	fs.SetOutput(stderr)
+	fs.Usage = func() {
+		fmt.Fprint(fs.Output(), usageHeader)
+		fs.PrintDefaults()
+	}
+	fs.StringVar(&o.out, "out", "", "file to write (required)")
+	fs.StringVar(&o.uri, "uri", "http://127.0.0.1:8500", "Consul server URI")
+	fs.StringVar(&o.prefix, "prefix", "", "key prefix to export (default: everything)")
+	fs.StringVar(&o.dc, "dc", "", "Consul datacenter")
+	fs.BoolVar(&o.keysOnly, "keysonly", false, "write only the key names as index=key lines")
+	fs.BoolVar(&o.b64, "b64", false, "base64-encode values")
+	fs.BoolVar(&o.urlEncode, "urlencode", false, "URL-encode values (takes precedence over -b64)")
+	fs.BoolVar(&o.verbose, "verbose", false, "debug logging")
+
+	if len(args) == 0 {
+		fs.Usage()
+		return nil, errUsage
+	}
+	if err := fs.Parse(cli.NormalizeArgs(args)); err != nil {
+		if errors.Is(err, flag.ErrHelp) {
+			return nil, err
+		}
+		return nil, errUsage
+	}
+	if fs.NArg() > 0 {
+		fmt.Fprintf(stderr, "unexpected argument %q (flags must start with -)\n", fs.Arg(0))
+		return nil, errUsage
+	}
+	if o.out == "" {
+		fmt.Fprintln(stderr, "-out is required")
+		return nil, errUsage
+	}
+	if o.prefix == "/" {
+		o.prefix = ""
+	}
+	return o, nil
+}
+
 func main() {
-	start := jutil.Nowms()
-	args := os.Args
-	pargs := jutil.ParseCommandLine(args)
+	os.Exit(run(os.Args[1:], os.Stderr))
+}
 
-	if len(args) < 2 { // || (pargs.Exists("h")) || (pargs.Exists("help")) {
-		msg := `EXAMPLE
-  consul2file -OUT=data/consul-save-key.txt -uri=http://127.0.0.1:8500 -prefix=/
-    Saves consul server contents to a local file.
-   
-   -OUT=name of file to write contents into. 
+func run(args []string, stderr io.Writer) int {
+	o, err := parseArgs(args, stderr)
+	if errors.Is(err, flag.ErrHelp) {
+		return 0
+	}
+	if err != nil {
+		return 2
+	}
+	log := cli.NewLogger(stderr, o.verbose)
 
-   -URI=uri to reach consul server.   
-        If seprated by ; will save to each server listed
-		defaults to http://127.0.0.1:8500 if not specified
-		
-   -PREFIX = prefix of the key to start the extract. When 
-     not specified uses no prefix or starts at root.
-	
-   -DELIM =  Delimiter to use when splitting path to provide
-     folder style functionality.  Defaults to / when 
-	 not set. 
-	
-   KEYSONLY = when specified system will fetch values
-      from consul and include them in the saved file.
-
-   URLEncode = When specified any values will be URL escaped 
-	
-   B64 = When specified any values written will be base64 encoded.
-    unless URLEncode flag is set. 
-	
-   -TODO: MAKETREE = When specified will use the out name as a 
-     directory and will create a directory tree reflecting the 
-	 containment folders. Uses / as the default delimiter.
-
-	       
-		 -`
-		fmt.Println(msg)
+	tree, err := consul.NewClient(o.uri, o.dc).GetTree(o.prefix)
+	if err != nil {
+		log.Error("reading Consul failed", "error", err)
+		return 1
+	}
+	values := make(map[string]string, len(tree))
+	for k, e := range tree {
+		values[k] = e.Value
+		log.Debug("key", "key", k)
 	}
 
-	delim := pargs.Sval("delim", "/")
-	prefix := pargs.Sval("prefix", "")
-	out := pargs.Sval("out", "data/save-keys.txt")
-	serverURI := pargs.Sval("uri", "http://127.0.0.1:8500") // need the basic string to support the NONE check
-	verboseFlg := pargs.Exists("verbose")
-	b64Flg := pargs.Exists("b64")
-	//URLEncode := pargs.Exists("urlencode")
-
-	if verboseFlg {
-		fmt.Println("out=", out, " consul server URI=", serverURI, " prefix=", prefix, " delim=", delim)
+	switch {
+	case o.keysOnly:
+		err = config.WriteLines(o.out, slices.Sorted(maps.Keys(values)))
+	case o.urlEncode:
+		err = config.WriteDict(o.out, values, config.URLEncoded)
+	case o.b64:
+		err = config.WriteDict(o.out, values, config.Base64)
+	default:
+		err = config.WriteDict(o.out, values, config.Readable)
 	}
-	if prefix == "/" {
-		prefix = "" // map single slash to empty to make URI formatting easier
+	if err != nil {
+		log.Error("writing output failed", "error", err)
+		return 1
 	}
-
-	if pargs.Exists("keysonly") {
-		keys := jutil.GetConsulKeys(serverURI, "", "+", "")
-		fmt.Println(" keys=", keys)
-		jutil.SaveStrsToFile(keys, out, false, pargs)
-	} else {
-
-		// One recursive request instead of one GET per key.
-		tree, err := jutil.NewConsulClient(serverURI, pargs.Sval("dc", "")).GetTree(prefix)
-		if err != nil {
-			fmt.Println("ERROR: reading consul err=", err)
-			os.Exit(1)
-		}
-		tout := make(map[string]string, len(tree))
-		for key, e := range tree {
-			if verboseFlg {
-				fmt.Printf("key=%s val=%s\n", key, e.Value)
-			}
-			tout[key] = e.Value
-		}
-
-		jutil.SaveDictToFile(tout, out, b64Flg, pargs)
-	}
-	// TODO:  Fetch the value for each Key from consul
-	//  and write the actual values to the save file.
-	jutil.Elap("consul2file complete run", start, jutil.Nowms())
-} //main
+	log.Info("saved", "keys", len(values), "file", o.out)
+	return 0
+}

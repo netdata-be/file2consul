@@ -35,4 +35,4 @@ FROM ${REGISTRY}/alpine:${ALPINE_VERSION}
 
 RUN apk add --no-cache ca-certificates
 
-COPY --from=build /out/file2consul /out/consul2file /out/file2consul-dumb /bin/
+COPY --from=build /out/file2consul /out/consul2file /bin/

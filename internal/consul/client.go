@@ -1,4 +1,4 @@
-package jutil
+package consul
 
 import (
 	"bytes"
@@ -56,16 +56,16 @@ var sharedHTTPClient = &http.Client{
 	},
 }
 
-// ConsulClient talks to one Consul server over a shared, keep-alive HTTP client.
-type ConsulClient struct {
+// Client talks to one Consul server over a shared, keep-alive HTTP client.
+type Client struct {
 	BaseURI    string
 	DataCenter string
 	Token      string
 	HTTP       *http.Client
 }
 
-func NewConsulClient(serverURI string, dataCenter string) *ConsulClient {
-	return &ConsulClient{
+func NewClient(serverURI string, dataCenter string) *Client {
+	return &Client{
 		BaseURI:    strings.TrimRight(serverURI, "/"),
 		DataCenter: dataCenter,
 		Token:      os.Getenv("CONSUL_HTTP_TOKEN"),
@@ -75,7 +75,7 @@ func NewConsulClient(serverURI string, dataCenter string) *ConsulClient {
 
 // do executes a request and always drains + closes the body, which is
 // required for the underlying connection to be returned to the pool.
-func (c *ConsulClient) do(method string, path string, query url.Values, body []byte) (int, http.Header, []byte, error) {
+func (c *Client) do(method string, path string, query url.Values, body []byte) (int, http.Header, []byte, error) {
 	if query == nil {
 		query = url.Values{}
 	}
@@ -107,8 +107,8 @@ func (c *ConsulClient) do(method string, path string, query url.Values, body []b
 	return resp.StatusCode, resp.Header, data, err
 }
 
-// KVEntry is a decoded Consul KV entry.
-type KVEntry struct {
+// Entry is a decoded Consul KV entry.
+type Entry struct {
 	Key         string
 	Value       string
 	Flags       uint64
@@ -130,20 +130,20 @@ func Fingerprint(val string) uint64 {
 }
 
 // Managed reports whether the entry was last written by file2consul.
-func (e KVEntry) Managed() bool {
+func (e Entry) Managed() bool {
 	return e.Flags == Fingerprint(e.Value)
 }
 
 // GetTree fetches every key below prefix in a single request
 // (GET /v1/kv/<prefix>?recurse) including its ModifyIndex.
-func (c *ConsulClient) GetTree(prefix string) (map[string]KVEntry, error) {
+func (c *Client) GetTree(prefix string) (map[string]Entry, error) {
 	q := url.Values{}
 	q.Set("recurse", "true")
 	status, _, body, err := c.do("GET", "/v1/kv/"+escapeKeyPath(prefix), q, nil)
 	if err != nil {
 		return nil, err
 	}
-	out := make(map[string]KVEntry)
+	out := make(map[string]Entry)
 	if status == http.StatusNotFound {
 		return out, nil // nothing under prefix yet
 	}
@@ -168,22 +168,22 @@ func (c *ConsulClient) GetTree(prefix string) (map[string]KVEntry, error) {
 			}
 			val = string(dec)
 		}
-		out[r.Key] = KVEntry{Key: r.Key, Value: val, Flags: r.Flags, ModifyIndex: r.ModifyIndex}
+		out[r.Key] = Entry{Key: r.Key, Value: val, Flags: r.Flags, ModifyIndex: r.ModifyIndex}
 	}
 	return out, nil
 }
 
-// KVWrite is one desired write. Index is the ModifyIndex the key had
+// Op is one desired write. Index is the ModifyIndex the key had
 // when we read it (0 = key must not exist yet). It is used as a
 // check-and-set guard so concurrent changes are never silently overwritten.
-type KVWrite struct {
+type Op struct {
 	Key   string
 	Value string
 	Index uint64
 }
 
-// TxnResult summarises the outcome of WriteCAS.
-type TxnResult struct {
+// Result summarises the outcome of WriteCAS.
+type Result struct {
 	Written   []string          // keys successfully written
 	Conflicts map[string]string // key -> reason (CAS mismatch, ...)
 	Requests  int               // number of HTTP transactions sent
@@ -214,8 +214,8 @@ type txnResponse struct {
 // in the meantime is reported as a conflict instead of being overwritten.
 // Consul rolls back a whole transaction when one op fails; conflicting ops
 // are removed and the remainder of that batch is retried once.
-func (c *ConsulClient) WriteCAS(items []KVWrite) (*TxnResult, error) {
-	res := &TxnResult{Conflicts: make(map[string]string)}
+func (c *Client) WriteCAS(items []Op) (*Result, error) {
+	res := &Result{Conflicts: make(map[string]string)}
 	for _, batch := range splitBatches(items) {
 		if err := c.writeBatch(batch, res, true); err != nil {
 			return res, err
@@ -224,7 +224,7 @@ func (c *ConsulClient) WriteCAS(items []KVWrite) (*TxnResult, error) {
 	return res, nil
 }
 
-func (c *ConsulClient) writeBatch(batch []KVWrite, res *TxnResult, retry bool) error {
+func (c *Client) writeBatch(batch []Op, res *Result, retry bool) error {
 	if len(batch) == 0 {
 		return nil
 	}
@@ -274,7 +274,7 @@ func (c *ConsulClient) writeBatch(batch []KVWrite, res *TxnResult, retry bool) e
 			}
 			return nil
 		}
-		rest := make([]KVWrite, 0, len(batch)-len(failed))
+		rest := make([]Op, 0, len(batch)-len(failed))
 		for i, it := range batch {
 			if !failed[i] {
 				rest = append(rest, it)
@@ -288,9 +288,9 @@ func (c *ConsulClient) writeBatch(batch []KVWrite, res *TxnResult, retry bool) e
 
 // splitBatches groups writes so each transaction respects both the
 // operation count and request size limits of Consul.
-func splitBatches(items []KVWrite) [][]KVWrite {
-	var out [][]KVWrite
-	var cur []KVWrite
+func splitBatches(items []Op) [][]Op {
+	var out [][]Op
+	var cur []Op
 	size := 0
 	for _, it := range items {
 		// base64 overhead + JSON framing

@@ -28,7 +28,7 @@ environments.
 > Look at the sample configuration files in [data/config/simple](data/config/simple) they are the best way to learn about how to use file2consule to reduce manual work. 
 
 ```sh
-file2consul -ENV=PROD -COMPANY=ABC -APPNAME=peopleSearch -IN=data/config/simple/template::data/config/simple/prod -uri=http://127.0.0.1:8500 -savereadable=data/{env}.lastrun.txt.ini -printlines -verbose 
+file2consul -ENV=PROD -COMPANY=ABC -APPNAME=peopleSearch -IN=data/config/simple/template::data/config/simple/prod -uri=http://127.0.0.1:8500 -savereadable=data/{env}.lastrun.txt.ini -dryrun
 
 #Command may be shown as wrapped but it is really one longer command.
 
@@ -37,69 +37,34 @@ file2consul -ENV=PROD -COMPANY=ABC -APPNAME=peopleSearch -IN=data/config/simple/
 #   ./fileconsul on linux or .\file2consul on windows.
 ```
 
-```
-   -IN=name of input parameter file or directory
-       If named resource is directory will process all 
-	   files in that directory.    Multiple inputs
-	   can be specified seprated by :: .  Each 
-	   input set
-	   
-	   will be processed in order with any duplicate 
-	   keys in subsequent files overriding those 
-	   previously defined for the same key.   This 
-	   provides a simple form of inheritance where
-	   only the values that change between environment
-	   need to be listed while the rest can be inherited
-	   from a common parent.  If not specified defaults
-	   to data/config/simple/basic
-	  
+Flag names are case-insensitive (`-ENV` and `-env` both work). Run `file2consul -h` for the full list.
 
-   -URI=uri to reach consul server.   
-        If separated by :: (colon) will save to each 
-        server listed defaults to http://127.0.0.1:8500
-        if not specified.   When set to NONE will 
-        run input and compute outputs but will not 
-        update consul.
+| Flag | Meaning |
+|---|---|
+| `-in` | **Required.** Input files or directories, separated by `-pathdelim`. Processed in order; later keys override earlier ones (inheritance). Directories are read in file-name order; hidden files and sub-directories are skipped. |
+| `-uri` | Consul server(s), separated by `-pathdelim`. Default `http://127.0.0.1:8500`. `NONE` loads and checks the input without contacting Consul. |
+| `-env`, `-company`, `-appname` | Values for `{env}`, `{company}`, `{appname}`. |
+| `-var name=value` | Any other interpolation variable; repeatable. |
+| `-dryrun` | Show the diff but write nothing. |
+| `-prefix` | Key prefix read from Consul to compare against. Default: longest common folder of all keys. |
+| `-selfinterpolate` | Also use the loaded properties as variables (after inheritance). Command-line variables take precedence. |
+| `-savereadable=file` | Also write the resulting keys/values, sorted by key, to this file (the name is interpolated). |
+| `-dc` | Consul datacenter. |
+| `-pathdelim` | Separator for `-in` and `-uri`. Default `::`. |
+| `-nocolor` | No colours in the diff (`NO_COLOR` is honoured too). |
+| `-verbose` | Debug logging. |
+| `-printlines` | Log every input line. |
+| `-cache` | Deprecated, ignored. |
 
-   -DRYRUN = read the current state from consul and print
-      the diff (old / new values) without writing anything.
+The Consul token is read from `CONSUL_HTTP_TOKEN`.
 
-   -PREFIX = key prefix used for the single recursive read
-      of the current consul state. Defaults to the longest
-      common folder of all keys being written.
+**Exit codes:** `0` success, `1` error (input errors, Consul errors, conflicts), `2` usage error.
 
-   -NOCOLOR = disable coloured diff output (NO_COLOR is
-      honoured too; colour is off when not on a terminal).
+**Input errors stop the run.** A missing input path, an unreadable file or a missing `@include` file is reported and nothing is written to Consul. Lines without `=` are only warned about.
 
-   -DC = datacenter passed to consul.
+**Output.** The diff and the plan summary go to stdout; log messages (`level=INFO ...`) go to stderr.
 
-   -CACHE = deprecated and ignored (see "Change detection").
-
-   -PATHDELIM =  Delimiter to use when splitting list of 
-       files, paths or URI for fields like -URI, -IN.   
-       Defaults to :: when not set.
-       
-   -PRINTLINES when this value is specified the
-     system will print every input line as it is read
-     to help in diagnostics.
-     
-   -VERBOSE When this value is specified the system 
-     will print additional details about values as 
-     they are set or re-set during the run. 
-   
-   -SAVEREADABLE=filename when specified the system will 
-      save a human readable version of the keys, values
-      after interpolation to the named file. 
-   
-   -appname = variable used for interpolation
-   -env =  variable used for interpolation
-   -company = variable used for interpolation
-   -appname = varabile used for interpolation
-
-   other named parameters are treated in interpolated values
-   Most common error is forgetting - as prefix for named 
-   parms
-```
+Upgrading from older versions: unknown flags are now an error instead of being silently used as variables, so pass custom variables as `-var name=value`. Running without arguments prints the help and does nothing.
 
 > Performance Note:  Remove the -verbose and -printlines flags and the system will run much faster. 
 >
@@ -130,33 +95,19 @@ No local cache file is used. For every server in `-URI`:
    * changed lines are diffed word by word: only the differing words are highlighted (red/green background on a terminal, `[-old-]{+new+}` markers when piped)
    * for large values (e.g. `@file` includes) only 3 lines of context around each change are shown
 3. **Bulk write**: only changed keys are sent through the transaction API (`PUT /v1/txn`), up to 64 keys per request. Every write is a check-and-set on the `ModifyIndex` that was read, so a key changed by someone else during the run is not overwritten but reported as a conflict (exit code 1; re-run to apply).
-4. **Connection re-use**: one keep-alive HTTP client (HTTP/2 when the server offers it) is shared by all requests, so the TLS handshake happens once per server. The run ends with `HTTP: N request(s) over M connection(s)`.
+4. **Connection re-use**: one keep-alive HTTP client (HTTP/2 when the server offers it) is shared by all requests, so the TLS handshake happens once per server. The run ends with a log line `msg=done http_requests=N connections=M`.
 
 Drift detection works because file2consul stores a fingerprint (FNV-64a hash of the value) in the consul `Flags` field of each key it writes. A write made outside file2consul (UI, `consul kv put`, API) resets or mismatches that fingerprint. On the first run with this version, keys with the correct value but no fingerprint are re-written once to start tracking them. Do not use `Flags` for other purposes on keys managed by file2consul.
 
-### Simple Operation of Dumb version without Inheritance
+### consul2file
 
-Please note the dumb version does not attempt detect lines which have not changed.  As a result it sends every config setting to consul every time it is ran.  The full version of file2consul keeps the last values saved and only updates consul when something actually changed. 
+Exports the keys below a prefix to a local `key=value` file, sorted by key, in one request:
 
 ```sh
-go build ./cmd/file2consul-dumb
-
-file2consul-dumb -ENV=DEMO -COMPANY=ABC -APPNAME=file2consul-dumb -FILE=data/config/simple/template/basic.prop.txt -uri=http://127.0.0.1:8500 -CACHE=data/{env}.CACHE.b64.txt
- 
-  # the file2Consul-dump lines wrapped for display when entering it should be one long line. 
- 
- -file=name of input paramter file
- 
- -uri=uri to reach console server
-    
- -appname = variable used for interpolation
- -env =  variable used for interpolation
- -company = variable used for interpolation
- -appname = varabile used for interpolation
- 
-  other variables can be defined as needed
-  variables are not case sensitive.
+consul2file -out=data/consul-save-key.txt -uri=http://127.0.0.1:8500 -prefix=PROD/
 ```
+
+`-b64` / `-urlencode` encode the values, `-keysonly` writes only the key names. Run `consul2file -h` for all flags.
 
 ## Basic Interpolation
 Basic interpolation allows interpolation of defied environment variables into existing values.  This can allow a single config 
@@ -235,14 +186,14 @@ git clone https://github.com/joeatbayes/file2consul.git
 
 * To Download using your browser, open the following URI  https://github.com/joeatbayes/file2consul/archive/master.zip   Once downloaded save in your desired directory and unzip.    You will need to be able to open a shell at that directory
 
-* Build all executables into the current directory with `go build -o . ./cmd/...` (or run [makeGO.sh](makeGO.sh) on Linux/macOS, [makeGO.bat](makeGO.bat) on Windows). This produces `file2consul`, `consul2file` and `file2consul-dumb` (`.exe` on Windows).
+* Build all executables into the current directory with `go build -o . ./cmd/...` (or run [makeGO.sh](makeGO.sh) on Linux/macOS, [makeGO.bat](makeGO.bat) on Windows). This produces `file2consul` and `consul2file` (`.exe` on Windows).
 * Or install directly: `go install github.com/joeatbayes/file2consul/cmd/file2consul@latest`
 * Run the tests with `go test ./...`. The Consul integration test runs only when `F2C_TEST_CONSUL` points at a Consul server, e.g. `F2C_TEST_CONSUL=http://127.0.0.1:8500 go test ./...` against `consul agent -dev`.
 * The file2Consule [executable](http://www.linfo.org/executable.html) can be copied to any location in the [search PATH](http://www.linfo.org/path_env_var.html).  It will always look for files relative to the [current working directory](http://www.informit.com/articles/article.aspx?p=2468330&seqNum=15) unless the paths specified on the command line are [absolute paths](https://www.linux.com/blog/absolute-path-vs-relative-path-linuxunix).   We generally leave our in the same directory where we downloaded the repository to make it easy access our sample input files.
 
 #### Docker
 
-CI publishes a multi-arch image (linux/amd64, linux/arm64) to the GitHub Container Registry on every push to `master` (`latest`, `master`, `sha-…`) and for `v*` tags (`1.2.3`, `1.2`). It contains `file2consul`, `consul2file` and `file2consul-dumb` in `/bin`.
+CI publishes a multi-arch image (linux/amd64, linux/arm64) to the GitHub Container Registry on every push to `master` (`latest`, `master`, `sha-…`) and for `v*` tags (`1.2.3`, `1.2`). It contains `file2consul` and `consul2file` in `/bin`.
 
 ```sh
 docker run --rm -v "$PWD/data:/data" -w / -e CONSUL_HTTP_TOKEN \
@@ -255,8 +206,11 @@ Build locally from the repository root: `docker build -f docker/Dockerfile -t fi
 
 
 
-* [cmd/file2consul](cmd/file2consul) main program, [cmd/consul2file](cmd/consul2file) export consul to a file, [cmd/file2consul-dumb](cmd/file2consul-dumb) minimal test version
-* [internal/jutil](internal/jutil) shared code: Consul client, diff, file and command-line helpers
+* [cmd/file2consul](cmd/file2consul) main program, [cmd/consul2file](cmd/consul2file) export Consul to a file
+* [internal/config](internal/config) property file loading, interpolation and output files
+* [internal/consul](internal/consul) Consul client (recursive read, batched check-and-set writes)
+* [internal/diff](internal/diff) diff output with word highlighting
+* [internal/cli](internal/cli) flag normalisation and logging
 * [makeGO.sh linux](makeGO.sh)  [makeGO.bat Windows](makeGO.bat)  Builds the main executables
 * [License](LICENSE.md)
 * TODO: Fill This in

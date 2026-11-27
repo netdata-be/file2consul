@@ -1,9 +1,8 @@
-package jutil
+package diff
 
 import (
 	"fmt"
 	"io"
-	"os"
 	"strings"
 	"unicode"
 	"unicode/utf8"
@@ -21,27 +20,29 @@ const (
 	diffContext = 3 // unchanged lines shown around each change
 )
 
-// DiffPrinter prints old/new values of Consul keys as a line diff with
+// Printer prints old/new values of Consul keys as a line diff with
 // word-level highlighting of what changed inside a line.
-type DiffPrinter struct {
+type Printer struct {
 	Out     io.Writer
 	Color   bool
 	Context int
 }
 
-// NewDiffPrinter enables colour only when stdout is a terminal and
-// NO_COLOR is not set, unless noColor forces it off.
-func NewDiffPrinter(noColor bool) *DiffPrinter {
-	color := false
-	if !noColor && os.Getenv("NO_COLOR") == "" {
-		if fi, err := os.Stdout.Stat(); err == nil && fi.Mode()&os.ModeCharDevice != 0 {
-			color = true
-		}
-	}
-	return &DiffPrinter{Out: os.Stdout, Color: color, Context: diffContext}
+// NewPrinter returns a printer writing to w. With color false the
+// changed words are marked as [-old-] and {+new+}.
+func NewPrinter(w io.Writer, color bool) *Printer {
+	return &Printer{Out: w, Color: color, Context: diffContext}
 }
 
-func (d *DiffPrinter) c(col string, s string) string {
+// Removed prints a key that will be deleted from Consul.
+func (d *Printer) Removed(key string, val string, note string) {
+	fmt.Fprintln(d.Out, d.c(colRed, "- "+key)+"  "+note)
+	for _, l := range splitLines(val) {
+		fmt.Fprintln(d.Out, d.c(colRed, "    - "+l))
+	}
+}
+
+func (d *Printer) c(col string, s string) string {
 	if !d.Color || s == "" {
 		return s
 	}
@@ -49,7 +50,7 @@ func (d *DiffPrinter) c(col string, s string) string {
 }
 
 // Added prints a key that does not exist yet in Consul.
-func (d *DiffPrinter) Added(key string, val string) {
+func (d *Printer) Added(key string, val string) {
 	fmt.Fprintln(d.Out, d.c(colGreen, "+ "+key))
 	for _, l := range splitLines(val) {
 		fmt.Fprintln(d.Out, d.c(colGreen, "    + "+l))
@@ -66,7 +67,7 @@ type renderedLine struct {
 // removed line that resembles an added line is then diffed word by word
 // and only the differing words are highlighted. Long unchanged stretches
 // are folded so a small change in a big file stays readable.
-func (d *DiffPrinter) Changed(key string, oldVal string, newVal string, note string) {
+func (d *Printer) Changed(key string, oldVal string, newVal string, note string) {
 	fmt.Fprintln(d.Out, d.c(colCyan, "~ "+key)+"  "+note)
 	ops := diffLines(splitLines(oldVal), splitLines(newVal))
 
@@ -93,7 +94,7 @@ func (d *DiffPrinter) Changed(key string, oldVal string, newVal string, note str
 
 // printFolded prints the rendered lines, keeping only Context unchanged
 // lines around each change.
-func (d *DiffPrinter) printFolded(lines []renderedLine) {
+func (d *Printer) printFolded(lines []renderedLine) {
 	ctx := d.Context
 	keep := make([]bool, len(lines))
 	for i, l := range lines {
@@ -131,7 +132,7 @@ func (d *DiffPrinter) printFolded(lines []renderedLine) {
 // renderBlock pairs similar removed/added lines and word-diffs each pair.
 // Unpaired lines are highlighted completely. Output keeps git order:
 // all removed lines, then all added lines.
-func (d *DiffPrinter) renderBlock(dels []string, adds []string) []renderedLine {
+func (d *Printer) renderBlock(dels []string, adds []string) []renderedLine {
 	pairOf := alignSimilar(dels, adds) // dels index -> adds index or -1
 	addRendered := make([]string, len(adds))
 	addPaired := make([]bool, len(adds))
@@ -160,7 +161,7 @@ func (d *DiffPrinter) renderBlock(dels []string, adds []string) []renderedLine {
 
 // hl highlights text: background colour on a terminal, git --word-diff
 // style markers ([-removed-] / {+added+}) otherwise.
-func (d *DiffPrinter) hl(col string, open string, close string, s string) string {
+func (d *Printer) hl(col string, open string, close string, s string) string {
 	if s == "" {
 		return ""
 	}
@@ -171,7 +172,7 @@ func (d *DiffPrinter) hl(col string, open string, close string, s string) string
 }
 
 // wordDiff returns the old and new line with differing words highlighted.
-func (d *DiffPrinter) wordDiff(a string, b string) (string, string) {
+func (d *Printer) wordDiff(a string, b string) (string, string) {
 	var sa, sb strings.Builder
 	// Runs of changed / unchanged tokens are emitted as one span each.
 	var pendA, pendB, same strings.Builder
