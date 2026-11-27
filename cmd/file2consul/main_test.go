@@ -434,3 +434,16 @@ func TestMissingIncludeIsSkipped(t *testing.T) {
 		t.Fatalf("-strict: code=%d", code)
 	}
 }
+
+func TestPruneDryRunFlags(t *testing.T) {
+	in := writeInput(t, "app/k=v")
+	for _, args := range [][]string{
+		{"-in=" + in, "-uri=NONE", "-prune-dry-run"},
+		{"-in=" + in, "-uri=NONE", "-prune-dry-run", "-prefix=app"},
+		{"-in=" + in, "-uri=NONE", "-prune", "-prune-dry-run", "-prefix=app/"},
+	} {
+		if code, _, _ := runCmd(t, args...); code != 2 {
+			t.Errorf("%v: code=%d, want usage error", args, code)
+		}
+	}
+}

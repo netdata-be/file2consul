@@ -262,3 +262,32 @@ func TestSkippedIncludeNotPruned(t *testing.T) {
 		t.Fatal("stale key should have been pruned")
 	}
 }
+
+// Integration: -prune-dry-run writes changes but only shows deletes.
+func TestPruneDryRunIntegration(t *testing.T) {
+	uri := os.Getenv("F2C_TEST_CONSUL")
+	if uri == "" {
+		t.Skip("F2C_TEST_CONSUL not set")
+	}
+	c := consul.NewClient(uri, "")
+	req, _ := http.NewRequest(http.MethodDelete, uri+"/v1/kv/prunedry?recurse=true", nil)
+	http.DefaultClient.Do(req)
+	if _, err := c.WriteCAS([]consul.Op{{Key: "prunedry/app/changed", Value: "old"}, {Key: "prunedry/app/stale", Value: "keep me"}}); err != nil {
+		t.Fatal(err)
+	}
+	in := writeInput(t, "prunedry/app/changed=new\n")
+	code, stdout, stderr := runCmd(t, "-in="+in, "-uri="+uri, "-prefix=prunedry/app/", "-prune-dry-run",
+		"-audit-prefix=prunedry/audit/", "-nocolor")
+	if code != 0 || !strings.Contains(stdout, "[ PRUNE ] prunedry/app/stale") || !strings.Contains(stdout, "not deleted (-prune-dry-run)") ||
+		!strings.Contains(stdout, "1 would be deleted (-prune-dry-run)") || !strings.Contains(stdout, "Wrote 1 keys") {
+		t.Fatalf("code=%d stdout=%q stderr=%q", code, stdout, stderr)
+	}
+	tree, _ := c.GetTree("prunedry/app/")
+	if tree["prunedry/app/changed"].Value != "new" || tree["prunedry/app/stale"].Value != "keep me" {
+		t.Fatalf("tree = %+v", tree)
+	}
+	hist, _ := keyHistories(c, "prunedry/audit/", "prunedry/app/", []string{"prunedry/app/stale", "prunedry/app/changed"})
+	if len(hist["prunedry/app/stale"]) != 0 || len(hist["prunedry/app/changed"]) != 1 {
+		t.Fatalf("audit should only record the written key: %+v", hist)
+	}
+}

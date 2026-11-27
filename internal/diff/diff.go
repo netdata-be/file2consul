@@ -67,14 +67,11 @@ func (d *Printer) Notice(s string) {
 	fmt.Fprintln(d.Out, d.c(colNotice, s))
 }
 
-// PruneSummary prints the list of keys that will be deleted.
-func (d *Printer) PruneSummary(keys []string, dryRun bool) {
+// PruneSummary prints the list of keys to be deleted; verb says what
+// happens, e.g. "will be deleted" or "would be deleted (dry run)".
+func (d *Printer) PruneSummary(keys []string, verb string) {
 	if len(keys) == 0 {
 		return
-	}
-	verb := "will be deleted"
-	if dryRun {
-		verb = "would be deleted (dry run)"
 	}
 	fmt.Fprintln(d.Out, d.hl(colRedHL, "[", "]", fmt.Sprintf(" PRUNE: %d key(s) %s ", len(keys), verb)))
 	for _, k := range keys {

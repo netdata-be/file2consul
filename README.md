@@ -53,6 +53,7 @@ Flag names are case-insensitive (`-ENV` and `-env` both work). Run `file2consul 
 | `-strict` | Treat input warnings (unresolved placeholders, invalid values) as errors: the run stops before anything is written. |
 | `-dryrun` | Show the diff but write nothing. |
 | `-prune` | Delete keys under `-prefix` that are not in the config. Requires `-prefix` to be a folder ending in `/`. See [Pruning](#pruning). |
+| `-prune-dry-run` | Like `-prune`, but only show the keys that would be deleted; all other changes are written. Same `-prefix` rules; not together with `-prune`. |
 | `-prefix` | Key prefix read from Consul to compare against. Default: longest common folder of all keys. Keys outside the prefix are read one by one and compared as usual; they are never pruned. |
 | `-selfinterpolate` | Also use the loaded properties as variables (after inheritance). Command-line variables take precedence. |
 | `-savereadable=file` | Also write the resulting keys/values, sorted by key, to this file (the name is interpolated). |
@@ -356,7 +357,7 @@ Each pruned key is shown with a red `PRUNE` label and its current content (up to
 * Folder entries (keys ending in `/`) are never deleted.
 * Deletes are check-and-set on the `ModifyIndex` that was read, so a key changed during the run is not deleted.
 
-Run with `-dryrun` first to review what will be deleted.
+Run with `-dryrun` first to review what will be deleted. To apply all other changes while only *reviewing* the deletes, use `-prune-dry-run`: the keys are listed (`[ PRUNE ] … - not deleted (-prune-dry-run)`) but stay in Consul, and are not recorded in the audit trail.
 
 Drift detection works because file2consul stores a fingerprint (FNV-64a hash of the value) in the consul `Flags` field of each key it writes. A write made outside file2consul (UI, `consul kv put`, API) resets or mismatches that fingerprint. Do not use `Flags` for other purposes on keys managed by file2consul.
 

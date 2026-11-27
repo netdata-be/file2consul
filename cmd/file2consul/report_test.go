@@ -23,7 +23,7 @@ func sampleReport() *report {
 		{kind: kindAdopt, key: "app/same", old: "s", new: "s"},
 		{kind: kindDelete, key: "app/old", old: "gone"},
 	}
-	r.addServer("http://c:8500", "app/", plan, map[string]consul.Entry{}, "Plan: 0 to add, 1 changed in config, 1 drifted")
+	r.addServer("http://c:8500", "app/", plan, map[string]consul.Entry{}, "Plan: 0 to add, 1 changed in config, 1 drifted", false)
 	return r
 }
 

@@ -47,7 +47,7 @@ var kindLabel = map[changeKind]string{
 	kindDelete:    "🗑️ **pruned**",
 }
 
-func (r *report) addServer(uri, prefix string, plan []change, current map[string]consul.Entry, summary string) {
+func (r *report) addServer(uri, prefix string, plan []change, current map[string]consul.Entry, summary string, pruneDryRun bool) {
 	var b strings.Builder
 	fmt.Fprintf(&b, "#### Consul `%s`, prefix `%s`\n\n**%s**\n\n", uri, mdEscape(prefix), summary)
 	var shown []change
@@ -63,10 +63,14 @@ func (r *report) addServer(uri, prefix string, plan []change, current map[string
 	}
 	b.WriteString("| Key | Change |\n|---|---|\n")
 	for _, c := range shown {
-		fmt.Fprintf(&b, "| `%s` | %s |\n", mdEscape(c.key), kindLabel[c.kind])
+		label := kindLabel[c.kind]
+		if c.kind == kindDelete && pruneDryRun {
+			label = "🗑️ would be pruned (-prune-dry-run, not deleted)"
+		}
+		fmt.Fprintf(&b, "| `%s` | %s |\n", mdEscape(c.key), label)
 	}
 	var d bytes.Buffer
-	printChanges(diff.NewPrinter(&d, false), shown, current)
+	printChanges(diff.NewPrinter(&d, false), shown, current, pruneDryRun)
 	text := unindentDiff(d.String())
 	if len(text) > maxReportDiff {
 		text = text[:maxReportDiff] + "\n... (diff truncated, see the job log)\n"

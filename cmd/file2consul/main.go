@@ -85,7 +85,7 @@ type options struct {
 	strict                                              bool
 	vaultCheck                                          bool
 	vaultRole, vaultAuthPath, vaultIDTokenEnv           string
-	noColor, prune, gitlab                              bool
+	noColor, prune, pruneDryRun, gitlab                 bool
 	context                                             int
 	auditPrefix, auditKeepText                          string
 	auditHistory                                        int
@@ -132,6 +132,7 @@ func parseArgs(args []string, stderr io.Writer) (*options, error) {
 	fs.StringVar(&o.vaultIDTokenEnv, "vault-id-token-env", "VAULT_ID_TOKEN", "environment variable holding the GitLab ID token (id_tokens)")
 	fs.BoolVar(&o.strict, "strict", false, "treat input warnings (unresolved {placeholders}, suspicious values) as errors: nothing is written")
 	fs.BoolVar(&o.prune, "prune", false, "delete keys under -prefix that are not in the config (requires -prefix)")
+	fs.BoolVar(&o.pruneDryRun, "prune-dry-run", false, "like -prune, but only show the keys that would be deleted; all other changes are written (requires -prefix)")
 	fs.BoolVar(&o.selfInterpolate, "selfinterpolate", false, "also use the loaded properties as variables (after inheritance)")
 	fs.BoolVar(&o.verbose, "verbose", false, "debug logging")
 	fs.BoolVar(&o.printLines, "printlines", false, "log every input line")
@@ -173,7 +174,11 @@ func parseArgs(args []string, stderr io.Writer) (*options, error) {
 		fmt.Fprintln(stderr, "-in is required")
 		return nil, errUsage
 	}
-	if o.prune && (strings.Trim(o.prefix, "/") == "" || !strings.HasSuffix(o.prefix, "/")) {
+	if o.prune && o.pruneDryRun {
+		fmt.Fprintln(stderr, "use either -prune or -prune-dry-run, not both")
+		return nil, errUsage
+	}
+	if (o.prune || o.pruneDryRun) && (strings.Trim(o.prefix, "/") == "" || !strings.HasSuffix(o.prefix, "/")) {
 		// Consul prefixes are plain string prefixes: "PROD" also matches
 		// "PRODUCTION/...", so pruning requires a folder ending in "/".
 		fmt.Fprintln(stderr, "-prune requires -prefix to be a folder ending in \"/\" (e.g. -prefix=PROD/); refusing to prune the whole KV store or sibling keys")
@@ -417,8 +422,9 @@ func syncServer(server int, uri string, desired map[string]string, o *options, p
 		}
 	}
 
-	plan := buildPlan(desired, current, prefix, o.prune)
-	if !o.prune {
+	pruning := o.prune || o.pruneDryRun
+	plan := buildPlan(desired, current, prefix, pruning)
+	if !pruning {
 		if extra := extraKeys(desired, current, prefix); len(extra) > 0 {
 			log.Info("keys in Consul not in the config (use -prune to delete)", "prefix", prefix, "count", len(extra))
 		}
@@ -428,13 +434,17 @@ func syncServer(server int, uri string, desired map[string]string, o *options, p
 		if c.kind == kindAdopt {
 			log.Debug("start tracking unchanged key", "key", c.key)
 		}
+		if c.kind == kindDelete && o.pruneDryRun {
+			continue // shown, not deleted
+		}
 		ops = append(ops, consul.Op{Key: c.key, Value: c.new, Index: c.index, Delete: c.kind == kindDelete})
 	}
-	printChanges(p, plan, current)
+	printChanges(p, plan, current, o.pruneDryRun)
 	n := countKinds(plan)
-	fmt.Fprintln(stdout, planSummary(n, len(desired), o.prune))
+	summary := planSummary(n, len(desired), o.prune, o.pruneDryRun)
+	fmt.Fprintln(stdout, summary)
 	if o.report != nil {
-		o.report.addServer(uri, prefix, plan, current, planSummary(n, len(desired), o.prune))
+		o.report.addServer(uri, prefix, plan, current, summary, o.pruneDryRun)
 	}
 	if n[kindUntracked] > 0 {
 		fmt.Fprintln(stdout, "NOTE: these keys have no file2consul fingerprint yet, so a change in the files cannot be told apart from a manual edit in Consul. "+
@@ -449,7 +459,18 @@ func syncServer(server int, uri string, desired map[string]string, o *options, p
 			pruned = append(pruned, c.key)
 		}
 	}
-	p.PruneSummary(pruned, o.dryRun)
+	switch {
+	case o.pruneDryRun:
+		p.PruneSummary(pruned, "would be deleted (-prune-dry-run, not deleted)")
+	case o.dryRun:
+		p.PruneSummary(pruned, "would be deleted (dry run)")
+	default:
+		p.PruneSummary(pruned, "will be deleted")
+	}
+	if o.pruneDryRun {
+		// The audit trail only records what is really written.
+		plan = slices.DeleteFunc(plan, func(c change) bool { return c.kind == kindDelete })
+	}
 
 	switch {
 	case len(ops) == 0:
@@ -684,8 +705,9 @@ func takeLock(c *consul.Client, o *options, prefix string, log *slog.Logger) (*c
 	return lock, err
 }
 
-// printChanges prints the diff of every change in the plan.
-func printChanges(p *diff.Printer, plan []change, current map[string]consul.Entry) {
+// printChanges prints the diff of every change in the plan. With
+// pruneDryRun, deletes are marked as not deleted.
+func printChanges(p *diff.Printer, plan []change, current map[string]consul.Entry, pruneDryRun bool) {
 	for _, c := range plan {
 		switch c.kind {
 		case kindAdd:
@@ -701,13 +723,16 @@ func printChanges(p *diff.Printer, plan []change, current map[string]consul.Entr
 			if !current[c.key].Managed() {
 				note = "(not in config, not written by file2consul)"
 			}
+			if pruneDryRun {
+				note += " - not deleted (-prune-dry-run)"
+			}
 			p.Removed(c.key, c.old, note)
 		}
 	}
 }
 
 // planSummary is the "Plan: ..." line.
-func planSummary(n map[changeKind]int, total int, prune bool) string {
+func planSummary(n map[changeKind]int, total int, prune, pruneDryRun bool) string {
 	unchanged := total - n[kindAdd] - n[kindUpdate] - n[kindDrift] - n[kindUntracked]
 	s := fmt.Sprintf("Plan: %d to add, %d changed in config, %d drifted (manual edit in Consul, will be restored)",
 		n[kindAdd], n[kindUpdate], n[kindDrift])
@@ -718,8 +743,11 @@ func planSummary(n map[changeKind]int, total int, prune bool) string {
 	if n[kindAdopt] > 0 {
 		s += fmt.Sprintf(" (%d of which get a tracking fingerprint)", n[kindAdopt])
 	}
-	if prune {
+	switch {
+	case prune:
 		s += fmt.Sprintf(", %d to delete", n[kindDelete])
+	case pruneDryRun:
+		s += fmt.Sprintf(", %d would be deleted (-prune-dry-run)", n[kindDelete])
 	}
 	return s
 }

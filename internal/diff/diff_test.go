@@ -39,7 +39,7 @@ func TestRemovedAndPruneSummaryPlain(t *testing.T) {
 	d := NewPrinter(&buf, false)
 	d.Removed("app/old", "line1\nline2", "(not in config)")
 	d.Removed("app/empty", "", "(not in config)")
-	d.PruneSummary([]string{"app/empty", "app/old"}, true)
+	d.PruneSummary([]string{"app/empty", "app/old"}, "would be deleted (dry run)")
 	want := "[ PRUNE ] app/old  (not in config)\n    - line1\n    - line2\n" +
 		"[ PRUNE ] app/empty  (not in config)\n      (empty value)\n" +
 		"[ PRUNE: 2 key(s) would be deleted (dry run) ]\n  - app/empty\n  - app/old\n"
