@@ -170,38 +170,69 @@ func auditKey(prefix string, now time.Time, server int) string {
 	return fmt.Sprintf("%s%s_%s_%d", runsPrefix(prefix), now.UTC().Format(auditTimeLayout), id, server)
 }
 
-// writeAudit stores the run record and updates the per-key index for
-// every key that was written or deleted. It returns the record key.
-func writeAudit(c *consul.Client, prefix string, now time.Time, server int, rec auditRecord) (string, error) {
+// DefaultAuditHistory is the number of changes kept per key.
+const DefaultAuditHistory = 20
+
+// writeAudit stores the run record and prepends an entry to the history
+// of every key that was written or deleted, keeping the newest
+// historyLen entries. It returns the record key.
+func writeAudit(c *consul.Client, prefix, keysPrefix string, now time.Time, server int, rec auditRecord, historyLen int) (string, error) {
 	key := auditKey(prefix, now, server)
 	if err := c.Create(key, string(encodeAudit(rec))); err != nil {
 		return key, err
 	}
-	var ops []consul.Op
+	var changed []auditChange
+	var keys []string
 	for _, ch := range rec.Changes {
-		if ch.Result != "written" && ch.Result != "deleted" {
-			continue
+		if ch.Result == "written" || ch.Result == "deleted" {
+			changed = append(changed, ch)
+			keys = append(keys, ch.Key)
 		}
-		entry, _ := json.Marshal(keyIndexEntry{
+	}
+	if len(changed) == 0 {
+		return key, nil
+	}
+	existing, err := keyHistories(c, prefix, keysPrefix, keys)
+	if err != nil {
+		return key, fmt.Errorf("reading key history: %w", err)
+	}
+	var ops []consul.Op
+	for _, ch := range changed {
+		entry := keyIndexEntry{
 			Time: rec.Time, User: rec.User, Commit: rec.Commit, Ref: rec.Ref,
 			PipelineID: rec.PipelineID, Pipeline: rec.Pipeline, JobID: rec.JobID, Job: rec.Job,
 			Runner: rec.Runner, Action: ch.Action, ModifyIndex: ch.ModifyIndex, Record: key,
-		})
-		ops = append(ops, consul.Op{Key: indexPrefix(prefix) + ch.Key, Value: string(entry), Force: true})
-	}
-	if len(ops) == 0 {
-		return key, nil
+		}
+		history := append([]keyIndexEntry{entry}, existing[ch.Key]...)
+		history = history[:min(len(history), max(historyLen, 1))]
+		data, _ := json.Marshal(history)
+		ops = append(ops, consul.Op{Key: indexPrefix(prefix) + ch.Key, Value: string(data), Force: true})
 	}
 	res, err := c.WriteCAS(ops)
 	if err == nil && len(res.Conflicts) > 0 {
-		err = fmt.Errorf("updating key index: %d entries not written", len(res.Conflicts))
+		err = fmt.Errorf("updating key history: %d entries not written", len(res.Conflicts))
 	}
 	return key, err
 }
 
-// lastWriters returns the index entries of the given keys. keysPrefix is
-// the -prefix; entries below it are read in one request, others one by one.
-func lastWriters(c *consul.Client, auditPrefix, keysPrefix string, keys []string) (map[string]keyIndexEntry, error) {
+// parseHistory decodes a key index value: a JSON array (newest first) or,
+// as written by 1.0.2, a single entry.
+func parseHistory(value string) []keyIndexEntry {
+	var list []keyIndexEntry
+	if json.Unmarshal([]byte(value), &list) == nil {
+		return list
+	}
+	var one keyIndexEntry
+	if json.Unmarshal([]byte(value), &one) == nil && one.Time != "" {
+		return []keyIndexEntry{one}
+	}
+	return nil
+}
+
+// keyHistories returns the change history (newest first) of the given
+// keys. keysPrefix is the -prefix; histories below it are read in one
+// request, others one by one.
+func keyHistories(c *consul.Client, auditPrefix, keysPrefix string, keys []string) (map[string][]keyIndexEntry, error) {
 	if len(keys) == 0 {
 		return nil, nil
 	}
@@ -223,22 +254,21 @@ func lastWriters(c *consul.Client, auditPrefix, keysPrefix string, keys []string
 		}
 		maps.Copy(raw, more)
 	}
-	out := make(map[string]keyIndexEntry, len(keys))
+	out := make(map[string][]keyIndexEntry, len(keys))
 	for _, k := range keys {
 		if e, ok := raw[ip+k]; ok {
-			var entry keyIndexEntry
-			if json.Unmarshal([]byte(e.Value), &entry) == nil {
-				out[k] = entry
+			if h := parseHistory(e.Value); len(h) > 0 {
+				out[k] = h
 			}
 		}
 	}
 	return out, nil
 }
 
-// describeWriter formats an index entry for the output, e.g.
-// "2026-11-27T15:40:51Z by jdoe, pipeline 1234, commit 97847be, job 98765".
+// describeWriter formats a history entry for the output, e.g.
+// "2026-11-27T15:40:51Z config changed by jdoe, pipeline 1234, commit 97847be0, job 98765".
 func describeWriter(e keyIndexEntry) string {
-	parts := []string{e.Time}
+	parts := []string{e.Time + " " + e.Action}
 	if e.User != "" {
 		parts[0] += " by " + e.User
 	}

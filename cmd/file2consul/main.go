@@ -62,6 +62,7 @@ type options struct {
 	noColor, prune, gitlab                              bool
 	context                                             int
 	auditPrefix, auditKeepText                          string
+	auditHistory                                        int
 	auditKeep                                           time.Duration
 	gl                                                  *cli.GitLab // set with -gitlab
 }
@@ -99,6 +100,7 @@ func parseArgs(args []string, stderr io.Writer) (*options, error) {
 	fs.BoolVar(&o.noColor, "nocolor", false, "disable coloured diff output (NO_COLOR is honoured too)")
 	fs.StringVar(&o.auditPrefix, "audit-prefix", "", "write an audit record (user, time, pipeline, changed keys) under this Consul prefix for every run that changes something; default with -gitlab: "+DefaultAuditPrefix+", NONE = off")
 	fs.StringVar(&o.auditKeepText, "audit-keep", "", "delete audit records older than this, e.g. 90d or 12h (default: keep all)")
+	fs.IntVar(&o.auditHistory, "audit-history", DefaultAuditHistory, "number of changes kept per key in the audit trail")
 	fs.IntVar(&o.context, "context", diff.DefaultContext, "unchanged lines shown around each change in multi-line values")
 	fs.BoolVar(&o.gitlab, "gitlab", false, "GitLab CI output: diff, plan, warnings and errors visible; info/debug logs in a collapsed section; colours on")
 	fs.StringVar(&o.cache, "cache", "", "deprecated and ignored")
@@ -352,7 +354,7 @@ func syncServer(server int, uri string, desired map[string]string, o *options, p
 			"After the first run without -dryrun all keys are tracked and manual edits are reported as DRIFT.")
 	}
 	if o.auditPrefix != "" {
-		printLastWriters(server, client, o, prefix, plan, current, stdout, log)
+		printAuditTrail(server, client, o, prefix, plan, current, stdout, log)
 	}
 	var pruned []string
 	for _, c := range plan {
@@ -388,7 +390,7 @@ func syncServer(server int, uri string, desired map[string]string, o *options, p
 		log.Error("writing failed", "error", err)
 	}
 	if o.auditPrefix != "" && res != nil && len(res.Written)+len(res.Conflicts) > 0 {
-		key, err := writeAudit(client, o.auditPrefix, now, server, buildAuditRecord(now, uri, prefix, o.env, plan, res))
+		key, err := writeAudit(client, o.auditPrefix, prefix, now, server, buildAuditRecord(now, uri, prefix, o.env, plan, res), o.auditHistory)
 		if err != nil {
 			log.Error("writing audit record failed", "prefix", o.auditPrefix, "error", err)
 			ok = false
@@ -413,10 +415,13 @@ func cleanupAuditRecords(c *consul.Client, o *options, log *slog.Logger) {
 	log.Debug("old audit records deleted", "count", n, "older_than", o.auditKeepText)
 }
 
-// printLastWriters shows, for every existing key that changes, which run
-// last wrote its current value (from the audit key index). With -gitlab
-// it is a collapsed section.
-func printLastWriters(server int, c *consul.Client, o *options, prefix string, plan []change, current map[string]consul.Entry, stdout io.Writer, log *slog.Logger) {
+// auditShown is the number of history entries shown per changed key.
+const auditShown = 5
+
+// printAuditTrail shows, for every existing key that changes, its most
+// recent changes from the audit trail. With -gitlab it is a collapsed
+// section.
+func printAuditTrail(server int, c *consul.Client, o *options, prefix string, plan []change, current map[string]consul.Entry, stdout io.Writer, log *slog.Logger) {
 	var keys []string
 	for _, ch := range plan {
 		if ch.kind != kindAdd && ch.kind != kindAdopt {
@@ -426,13 +431,13 @@ func printLastWriters(server int, c *consul.Client, o *options, prefix string, p
 	if len(keys) == 0 {
 		return
 	}
-	writers, err := lastWriters(c, o.auditPrefix, prefix, keys)
+	histories, err := keyHistories(c, o.auditPrefix, prefix, keys)
 	if err != nil {
-		log.Warn("reading audit key index failed", "error", err)
+		log.Warn("reading audit trail failed", "error", err)
 		return
 	}
-	header := fmt.Sprintf("Last written by (%d changed key(s))", len(keys))
-	name := fmt.Sprintf("file2consul_last_written_%d", server+1)
+	header := fmt.Sprintf("Audit trail (%d changed key(s))", len(keys))
+	name := fmt.Sprintf("file2consul_audit_trail_%d", server+1)
 	if o.gl != nil {
 		o.gl.Start(name, header, true)
 		defer o.gl.End(name)
@@ -440,14 +445,21 @@ func printLastWriters(server int, c *consul.Client, o *options, prefix string, p
 		fmt.Fprintln(stdout, header+":")
 	}
 	for _, k := range keys {
-		e, ok := writers[k]
+		h := histories[k]
 		switch {
-		case !ok:
-			fmt.Fprintf(stdout, "  %s: no audit entry (not written by file2consul with audit records yet)\n", k)
-		case e.ModifyIndex != 0 && current[k].ModifyIndex != e.ModifyIndex:
-			fmt.Fprintf(stdout, "  %s: %s; changed outside file2consul afterwards (ModifyIndex %d, was %d)\n", k, describeWriter(e), current[k].ModifyIndex, e.ModifyIndex)
+		case len(h) == 0:
+			fmt.Fprintf(stdout, "  %s: no audit entries yet\n", k)
+			continue
+		case h[0].ModifyIndex != 0 && current[k].ModifyIndex != h[0].ModifyIndex:
+			fmt.Fprintf(stdout, "  %s: changed outside file2consul after the last entry (ModifyIndex %d, was %d)\n", k, current[k].ModifyIndex, h[0].ModifyIndex)
 		default:
-			fmt.Fprintf(stdout, "  %s: %s\n", k, describeWriter(e))
+			fmt.Fprintf(stdout, "  %s:\n", k)
+		}
+		for _, e := range h[:min(len(h), auditShown)] {
+			fmt.Fprintf(stdout, "    %s\n", describeWriter(e))
+		}
+		if len(h) > auditShown {
+			fmt.Fprintf(stdout, "    ... %d older change(s) in %s%s\n", len(h)-auditShown, indexPrefix(o.auditPrefix), k)
 		}
 	}
 }

@@ -54,6 +54,7 @@ Flag names are case-insensitive (`-ENV` and `-env` both work). Run `file2consul 
 | `-pathdelim` | Separator for `-in` and `-uri`. Default `::`. |
 | `-gitlab` | GitLab CI output, see [GitLab CI](#gitlab-ci). Also enables audit records. |
 | `-audit-prefix` | Write an [audit record](#audit-records) under this Consul prefix for every run that changes something. Default with `-gitlab`: `file2consul/audit/`; `NONE` turns it off. |
+| `-audit-history` | Number of changes kept per key in the audit trail. Default 20. |
 | `-audit-keep` | Delete audit records older than this, e.g. `90d` or `12h`. Default: keep all. |
 | `-context=N` | Unchanged lines shown around each change in multi-line values (default 0). |
 | `-nocolor` | No colours in the diff (`NO_COLOR` is honoured too). |
@@ -126,7 +127,7 @@ Consul does not record who changed a key. With `-gitlab` (or an explicit `-audit
 | Key | Content |
 |---|---|
 | `runs/<time>_job<id>_<n>` | One record per run and Consul server that changed something |
-| `keys/<consul key>` | The last run that wrote (or pruned) that key |
+| `keys/<consul key>` | The last 20 changes of that key, newest first (`-audit-history`) |
 
 A run record:
 
@@ -150,14 +151,18 @@ A run record:
 }
 ```
 
-A key index entry holds the same identification (time, user, commit, pipeline, job, runner) plus the action, the `modify_index` written and a link to the run record.
+Each entry in a key's history holds the same identification (time, user, commit, pipeline, job, runner) plus the action, the `modify_index` written and a link to the run record.
 
-**In the output**, every key that changes gets a line in a **Last written by** section (collapsed with `-gitlab`):
+**In the output**, every key that changes is listed in an **Audit trail** section (collapsed with `-gitlab`) with its 5 most recent changes:
 
 ```
-Last written by (2 changed key(s))
-  …/uat/customer: 2026-11-27T15:43:26Z by jdoe, pipeline 1234, commit 97847be0, job 98765, runner 17 uat-runner, https://…/pipelines/1234
-  infra-base-path-uat: 2026-11-27T15:43:26Z by jdoe, pipeline 1234, …; changed outside file2consul afterwards (ModifyIndex 37, was 34)
+Audit trail (2 changed key(s))
+  customers/acme/platform/config/uat/customer:
+    2026-11-27T18:15:07Z config changed by jdoe, pipeline 123, commit abcdef33, job 9803, runner 17 uat-runner
+    2026-11-27T18:15:05Z config changed by jdoe, pipeline 122, commit abcdef22, job 9802, runner 17 uat-runner
+    2026-11-27T18:15:04Z added by jdoe, pipeline 121, commit abcdef11, job 9801, runner 17 uat-runner
+  infra-base-path-uat: changed outside file2consul after the last entry (ModifyIndex 52, was 43)
+    2026-11-27T18:15:04Z added by jdoe, pipeline 121, commit abcdef11, job 9801, runner 17 uat-runner
 ```
 
 * `user` is `GITLAB_USER_LOGIN`: whoever started the pipeline (for a merge, the person who merged; for a schedule, its owner). Outside GitLab it is `$USER`.
@@ -165,7 +170,8 @@ Last written by (2 changed key(s))
 * For drift, the trail shows which pipeline wrote the value and that it was changed afterwards, not who made the manual edit.
 * The record and index are written right after the changes. If that fails, the run exits 1.
 * Audit keys are never compared or pruned, also when they are under `-prefix`. The Consul token needs write access to the audit prefix.
-* `-audit-keep=90d` deletes older run records; the key index keeps one entry per key and is not cleaned up.
+* `-audit-keep=90d` deletes older run records; key histories are capped by `-audit-history` instead.
+* A history is updated by reading and rewriting it. Two pipelines writing the same keys at the same time can lose an entry, so run one job per environment at a time (GitLab `resource_group`).
 
 ### Pruning
 

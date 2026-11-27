@@ -2,6 +2,7 @@ package main
 
 import (
 	"encoding/json"
+	"fmt"
 	"net/http"
 	"os"
 	"strings"
@@ -136,9 +137,10 @@ func TestAuditIntegration(t *testing.T) {
 	if strings.Contains(tree[runs[0]].Value, "secret-value") {
 		t.Fatal("value leaked into audit record")
 	}
-	idx, _ := lastWriters(c, "auditit/audit/", "auditit/", []string{"auditit/app/k"})
-	if e := idx["auditit/app/k"]; e.PipelineID != "1234" || e.Record != runs[0] || e.ModifyIndex != rec.Changes[0].ModifyIndex {
-		t.Fatalf("index entry = %+v", e)
+	hist, _ := keyHistories(c, "auditit/audit/", "auditit/", []string{"auditit/app/k"})
+	if h := hist["auditit/app/k"]; len(h) != 1 || h[0].PipelineID != "1234" || h[0].Record != runs[0] ||
+		h[0].ModifyIndex != rec.Changes[0].ModifyIndex || h[0].Action != "added" {
+		t.Fatalf("history = %+v", h)
 	}
 
 	// No changes: no new record.
@@ -151,9 +153,38 @@ func TestAuditIntegration(t *testing.T) {
 	req, _ = http.NewRequest(http.MethodPut, uri+"/v1/kv/auditit/app/k", strings.NewReader("manual"))
 	http.DefaultClient.Do(req)
 	code, stdout, _ = runCmd(t, append(args, "-dryrun")...)
-	if code != 0 || !strings.Contains(stdout, "Last written by (1 changed key(s))") ||
-		!strings.Contains(stdout, "by tester, pipeline 1234, commit 01234567, job 42") ||
-		!strings.Contains(stdout, "changed outside file2consul afterwards") {
+	if code != 0 || !strings.Contains(stdout, "Audit trail (1 changed key(s))") ||
+		!strings.Contains(stdout, "added by tester, pipeline 1234, commit 01234567, job 42") ||
+		!strings.Contains(stdout, "changed outside file2consul after the last entry") {
 		t.Fatalf("third run: code=%d stdout=%q", code, stdout)
+	}
+
+	// History: each real change prepends an entry, capped by -audit-history.
+	for i, val := range []string{"v2", "v3", "v4"} {
+		t.Setenv("CI_PIPELINE_ID", fmt.Sprint(2000+i))
+		in := writeInput(t, "auditit/app/k="+val)
+		hargs := append([]string{"-in=" + in}, args[1:]...)
+		if code, stdout, stderr := runCmd(t, append(hargs, "-audit-history=3")...); code != 0 {
+			t.Fatalf("history run %d: code=%d stdout=%q stderr=%q", i, code, stdout, stderr)
+		}
+	}
+	hist, _ = keyHistories(c, "auditit/audit/", "auditit/", []string{"auditit/app/k"})
+	h := hist["auditit/app/k"]
+	if len(h) != 3 || h[0].PipelineID != "2002" || h[1].PipelineID != "2001" || h[2].PipelineID != "2000" {
+		t.Fatalf("history after 3 changes, cap 3 = %+v", h)
+	}
+}
+
+func TestParseHistoryReadsOldSingleEntry(t *testing.T) {
+	old := `{"time":"2026-11-27T15:40:51Z","user":"jdoe","action":"added","record":"r"}`
+	if h := parseHistory(old); len(h) != 1 || h[0].User != "jdoe" {
+		t.Fatalf("single entry: %+v", h)
+	}
+	list := `[{"time":"t2","action":"config changed"},{"time":"t1","action":"added"}]`
+	if h := parseHistory(list); len(h) != 2 || h[0].Time != "t2" {
+		t.Fatalf("list: %+v", h)
+	}
+	if h := parseHistory("garbage"); h != nil {
+		t.Fatalf("garbage: %+v", h)
 	}
 }
