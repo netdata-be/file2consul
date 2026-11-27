@@ -28,7 +28,7 @@ environments.
 > Look at the sample configuration files in [data/config/simple](data/config/simple) they are the best way to learn about how to use file2consule to reduce manual work. 
 
 ```sh
-file2consul -ENV=PROD -COMPANY=ABC -APPNAME=peopleSearch -IN=data/config/simple/template::data/config/simple/prod -uri=http://127.0.0.1:8500 -CACHE=data/{env}.{appname}.CACHE.b64.txt  -savereadable=data/{env}.lastrun.txt.ini -printlines -verbose 
+file2consul -ENV=PROD -COMPANY=ABC -APPNAME=peopleSearch -IN=data/config/simple/template::data/config/simple/prod -uri=http://127.0.0.1:8500 -savereadable=data/{env}.lastrun.txt.ini -dryrun
 
 #Command may be shown as wrapped but it is really one longer command.
 
@@ -37,66 +37,36 @@ file2consul -ENV=PROD -COMPANY=ABC -APPNAME=peopleSearch -IN=data/config/simple/
 #   ./fileconsul on linux or .\file2consul on windows.
 ```
 
-```
-   -IN=name of input parameter file or directory
-       If named resource is directory will process all 
-	   files in that directory.    Multiple inputs
-	   can be specified seprated by :: .  Each 
-	   input set
-	   
-	   will be processed in order with any duplicate 
-	   keys in subsequent files overriding those 
-	   previously defined for the same key.   This 
-	   provides a simple form of inheritance where
-	   only the values that change between environment
-	   need to be listed while the rest can be inherited
-	   from a common parent.  If not specified defaults
-	   to data/config/simple/basic
-	  
+Flag names are case-insensitive (`-ENV` and `-env` both work). Run `file2consul -h` for the full list.
 
-   -URI=uri to reach consul server.   
-        If separated by :: (colon) will save to each 
-        server listed defaults to http://127.0.0.1:8500
-        if not specified.   When set to NONE will 
-        run input and compute outputs but will not 
-        update consul and will not write to
-        local cache file.
-	
-   -CACHE = name of files to use as cache file.  This
-      file is read and compared to the post processing 
-      key / value set to determine what values need to
-      be saved to consul.  It is also re-written
-	  and end of run when defined.  To clear cache
-	  delete the file before running the utility.
-      This value is interpolated so you can use variables 
-      things like enviornment as part of file name.
-      will not be written even -URI=NONE.
+| Flag | Meaning |
+|---|---|
+| `-in` | **Required.** Input files or directories, separated by `-pathdelim`. Processed in order; later keys override earlier ones (inheritance). Directories are read in file-name order; hidden files and sub-directories are skipped. |
+| `-uri` | Consul server(s), separated by `-pathdelim`. Default `http://127.0.0.1:8500`. `NONE` loads and checks the input without contacting Consul. |
+| `-env`, `-company`, `-appname` | Values for `{env}`, `{company}`, `{appname}`. |
+| `-var name=value` | Any other interpolation variable; repeatable. |
+| `-dryrun` | Show the diff but write nothing. |
+| `-prune` | Delete keys under `-prefix` that are not in the config. Requires `-prefix` to be a folder ending in `/`. See [Pruning](#pruning). |
+| `-prefix` | Key prefix read from Consul to compare against. Default: longest common folder of all keys. When set, every key in the config must start with it. |
+| `-selfinterpolate` | Also use the loaded properties as variables (after inheritance). Command-line variables take precedence. |
+| `-savereadable=file` | Also write the resulting keys/values, sorted by key, to this file (the name is interpolated). |
+| `-dc` | Consul datacenter. |
+| `-pathdelim` | Separator for `-in` and `-uri`. Default `::`. |
+| `-gitlab` | GitLab CI output, see [GitLab CI](#gitlab-ci). |
+| `-nocolor` | No colours in the diff (`NO_COLOR` is honoured too). |
+| `-verbose` | Debug logging. |
+| `-printlines` | Log every input line. |
+| `-cache` | Deprecated, ignored. |
 
-   -PATHDELIM =  Delimiter to use when splitting list of 
-       files, paths or URI for fields like -URI, -IN.   
-       Defaults to :: when not set.
-       
-   -PRINTLINES when this value is specified the
-     system will print every input line as it is read
-     to help in diagnostics.
-     
-   -VERBOSE When this value is specified the system 
-     will print additional details about values as 
-     they are set or re-set during the run. 
-   
-   -SAVEREADABLE=filename when specified the system will 
-      save a human readable version of the keys, values
-      after interpolation to the named file. 
-   
-   -appname = variable used for interpolation
-   -env =  variable used for interpolation
-   -company = variable used for interpolation
-   -appname = varabile used for interpolation
+The Consul token is read from `CONSUL_HTTP_TOKEN`.
 
-   other named parameters are treated in interpolated values
-   Most common error is forgetting - as prefix for named 
-   parms
-```
+**Exit codes:** `0` success, `1` error (input errors, Consul errors, conflicts), `2` usage error.
+
+**Input errors stop the run.** A missing input path, an unreadable file or a missing `@include` file is reported and nothing is written to Consul. Lines without `=` are only warned about.
+
+**Output.** The diff and the plan summary go to stdout; log messages (`level=INFO ...`) go to stderr.
+
+Upgrading from older versions: unknown flags are now an error instead of being silently used as variables, so pass custom variables as `-var name=value`. Running without arguments prints the help and does nothing.
 
 > Performance Note:  Remove the -verbose and -printlines flags and the system will run much faster. 
 >
@@ -113,32 +83,71 @@ file2consul -ENV=JTEST -COMPANY=ACME -APPNAME=peopleSearch -IN=data/config/simpl
 
 #Command may be shown as wrapped but it is really one longer command.   
 
-#NOTE: Absence of cache command will cause all of consul values to be udpated every time. 
 ```
 
-### Simple Operation of Dumb version without Inheritance
+## Change detection
 
-Please note the dumb version does not attempt detect lines which have not changed.  As a result it sends every config setting to consul every time it is ran.  The full version of file2consul keeps the last values saved and only updates consul when something actually changed. 
+No local cache file is used. For every server in `-URI`:
+
+1. **One read**: `GET /v1/kv/<prefix>?recurse` fetches all current values with their `ModifyIndex` and `Flags`.
+2. **Diff**: each desired key is compared with the live value and printed:
+   * `+ key` new key
+   * `~ key (config changed)` value changed in the input files
+   * `~ key (DRIFT: modified outside file2consul)` someone edited the key directly in consul; it is reported and restored
+   * changed lines are diffed word by word: only the differing words are highlighted (red/green background on a terminal, `[-old-]{+new+}` markers when piped)
+   * for large values (e.g. `@file` includes) only 3 lines of context around each change are shown
+3. **Bulk write**: only changed keys are sent through the transaction API (`PUT /v1/txn`), as many per request as Consul allows: 128 operations and 512 KiB (`txn_max_req_len`) by default. When a server answers 413 with a lower limit (older Consul allows 64 operations), that limit is used and the batch is split again. A value too large for a transaction is written with a single check-and-set `PUT /v1/kv/<key>`. Every write is a check-and-set on the `ModifyIndex` that was read, so a key changed by someone else during the run is not overwritten but reported as a conflict (exit code 1; re-run to apply).
+4. **Connection re-use**: one keep-alive HTTP client (HTTP/2 when the server offers it) is shared by all requests, so the TLS handshake happens once per server. The run ends with a log line `msg=done http_requests=N connections=M`.
+
+### GitLab CI
+
+With `-gitlab` the job log stays short: each Consul server gets its own section with the diff and the plan, warnings and errors are shown immediately, and info/debug logs are collected in a collapsed **Details** section at the end. Colours are enabled because GitLab renders them (`-nocolor` or `NO_COLOR` turn them off).
+
+```yaml
+consul-config:
+  image: ghcr.io/<owner>/file2consul:latest
+  variables:
+    CONSUL_HTTP_TOKEN: $CONSUL_TOKEN   # masked CI/CD variable
+  script:
+    - file2consul -gitlab -env=PROD -in=config/template::config/prod
+        -uri=https://consul.example.com -prefix=PROD/ -prune
+```
+
+Use `-dryrun` in merge request pipelines to review changes before they are applied.
+
+### Pruning
+
+Without `-prune`, keys in Consul that are not in the config are left alone; their number is logged (`keys in Consul not in the config`). With `-prune -prefix=PROD/` they are deleted:
+
+```
+[ PRUNE ] PROD/old-setting  (not in config, not written by file2consul)
+    - line one
+    - line two
+Plan: 0 to add, 0 changed in config, 0 drifted (...), 7 unchanged, 1 to delete
+[ PRUNE: 1 key(s) would be deleted (dry run) ]
+  - PROD/old-setting
+```
+
+Each pruned key is shown with a red `PRUNE` label and its current content (up to 50 lines), followed by a summary list. Safety rules:
+
+* `-prefix` is required and must be a folder ending in `/`. Consul prefixes are plain string prefixes, so `PROD` would also match `PRODUCTION/...`.
+* Every key in the config must be under `-prefix`, otherwise the run stops.
+* Folder entries (keys ending in `/`) are never deleted.
+* Deletes are check-and-set on the `ModifyIndex` that was read, so a key changed during the run is not deleted.
+
+Run with `-dryrun` first to review what will be deleted.
+
+Drift detection works because file2consul stores a fingerprint (FNV-64a hash of the value) in the consul `Flags` field of each key it writes. A write made outside file2consul (UI, `consul kv put`, API) resets or mismatches that fingerprint. On the first run with this version, keys with the correct value but no fingerprint are re-written once to start tracking them. Do not use `Flags` for other purposes on keys managed by file2consul.
+
+### consul2file
+
+Exports the keys below a prefix to a local `key=value` file, sorted by key, in one request:
 
 ```sh
-go build src/file2consul-dumb.go
-
-file2consul-dumb -ENV=DEMO -COMPANY=ABC -APPNAME=file2consul-dumb -FILE=data/config/simple/template/basic.prop.txt -uri=http://127.0.0.1:8500 -CACHE=data/{env}.CACHE.b64.txt
- 
-  # the file2Consul-dump lines wrapped for display when entering it should be one long line. 
- 
- -file=name of input paramter file
- 
- -uri=uri to reach console server
-    
- -appname = variable used for interpolation
- -env =  variable used for interpolation
- -company = variable used for interpolation
- -appname = varabile used for interpolation
- 
-  other variables can be defined as needed
-  variables are not case sensitive.
+consul2file -out=data/consul-save-key.txt -uri=http://127.0.0.1:8500 -prefix=PROD/
 ```
+
+`-b64` / `-urlencode` encode the values, `-keysonly` writes only the key names. Run `consul2file -h` for all flags.
 
 ## Basic Interpolation
 Basic interpolation allows interpolation of defied environment variables into existing values.  This can allow a single config 
@@ -207,7 +216,7 @@ This software has been tested to build on Windows10,  Ubuntu,  MacOS. It should 
 
 #### Build Your Own
 
-* Install GO compiler which can be downloaded from https://golang.org/dl/ 
+* Install Go 1.21 or newer from https://go.dev/dl/ . The project requires Go 1.27; with the default `GOTOOLCHAIN=auto` an older `go` command downloads the right toolchain (pinned in [go.mod](go.mod)) automatically.
 
 * Download the repository  using GIT  from command line
 
@@ -217,15 +226,32 @@ git clone https://github.com/joeatbayes/file2consul.git
 
 * To Download using your browser, open the following URI  https://github.com/joeatbayes/file2consul/archive/master.zip   Once downloaded save in your desired directory and unzip.    You will need to be able to open a shell at that directory
 
-* Add the directory where you copied the source to your [search PATH](http://www.linfo.org/path_env_var.html)  This can be done temporarily by running the [setGOEnv.bat](setGOEnv.bat) on windows or [setGOEnv.sh](setGOEnv.sh) on Linux or mac.  These are included in the downloaded repository.
-* Build the software by running  [makeGO.sh][makeGO.sh] on Linux or running [makeGO.bat](makeGO.bat) on windows.   It should produce several executable files including file2Consul.exe on windows or a executable file2Consul on Linux.
+* Build all executables into the current directory with `go build -o . ./cmd/...` (or run [makeGO.sh](makeGO.sh) on Linux/macOS, [makeGO.bat](makeGO.bat) on Windows). This produces `file2consul` and `consul2file` (`.exe` on Windows).
+* Or install directly: `go install github.com/joeatbayes/file2consul/cmd/file2consul@latest`
+* Run the tests with `go test ./...`. The Consul integration test runs only when `F2C_TEST_CONSUL` points at a Consul server, e.g. `F2C_TEST_CONSUL=http://127.0.0.1:8500 go test ./...` against `consul agent -dev`.
 * The file2Consule [executable](http://www.linfo.org/executable.html) can be copied to any location in the [search PATH](http://www.linfo.org/path_env_var.html).  It will always look for files relative to the [current working directory](http://www.informit.com/articles/article.aspx?p=2468330&seqNum=15) unless the paths specified on the command line are [absolute paths](https://www.linux.com/blog/absolute-path-vs-relative-path-linuxunix).   We generally leave our in the same directory where we downloaded the repository to make it easy access our sample input files.
+
+#### Docker
+
+CI publishes a multi-arch image (linux/amd64, linux/arm64) to the GitHub Container Registry on every push to `master` (`latest`, `master`, `sha-…`) and for `v*` tags (`1.2.3`, `1.2`). It contains `file2consul` and `consul2file` in `/bin`.
+
+```sh
+docker run --rm -v "$PWD/data:/data" -w / -e CONSUL_HTTP_TOKEN \
+  ghcr.io/<owner>/file2consul file2consul -ENV=PROD -IN=data/config/simple/template -uri=http://consul:8500 -dryrun
+```
+
+Build locally from the repository root: `docker build -f docker/Dockerfile -t file2consul .` Use `--build-arg REGISTRY=<mirror>` to pull the base images from a Docker Hub mirror.
 
 ## Main Files
 
 
 
-* [makeGo.sh linux](makeGO.sh)  [makeGO.bat Windows](makeGO.bat)  Builds the main executables from the GO Lang source code
+* [cmd/file2consul](cmd/file2consul) main program, [cmd/consul2file](cmd/consul2file) export Consul to a file
+* [internal/config](internal/config) property file loading, interpolation and output files
+* [internal/consul](internal/consul) Consul client (recursive read, batched check-and-set writes)
+* [internal/diff](internal/diff) diff output with word highlighting
+* [internal/cli](internal/cli) flag normalisation and logging
+* [makeGO.sh linux](makeGO.sh)  [makeGO.bat Windows](makeGO.bat)  Builds the main executables
 * [License](LICENSE.md)
 * TODO: Fill This in
 

@@ -1,0 +1,138 @@
+name: CI
+
+on:
+  push:
+    branches: [master]
+    tags: ["v*"]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+jobs:
+  test:
+    name: Lint, test and build
+    runs-on: ubuntu-latest
+    services:
+      consul:
+        # Default command of this image is `agent -dev -client 0.0.0.0`.
+        image: hashicorp/consul:2.1
+        ports:
+          - 8500:8500
+    env:
+      CONSUL: http://127.0.0.1:8500
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: actions/setup-go@v7
+        with:
+          go-version-file: go.mod
+
+      - name: gofmt
+        run: |
+          unformatted=$(gofmt -l .)
+          if [ -n "$unformatted" ]; then
+            echo "Files not formatted with gofmt:"; echo "$unformatted"; exit 1
+          fi
+
+      - name: go vet
+        run: go vet ./...
+
+      - name: Wait for Consul
+        run: |
+          for _ in $(seq 1 30); do
+            curl -sf "$CONSUL/v1/status/leader" | grep -q : && exit 0
+            sleep 1
+          done
+          echo "Consul did not become ready"; exit 1
+
+      - name: go test
+        env:
+          F2C_TEST_CONSUL: ${{ env.CONSUL }}
+        run: go test -race -count=1 ./...
+
+      - name: Build
+        run: go build -trimpath -o bin/ ./cmd/...
+
+      - name: End-to-end against Consul
+        shell: bash
+        run: |
+          set -o pipefail
+          args=(-ENV=PROD -COMPANY=ABC -APPNAME=peopleSearch
+                -IN=data/config/simple/template::data/config/simple/prod
+                "-uri=$CONSUL" -nocolor)
+          bin/file2consul "${args[@]}"
+          # Second run must find nothing to change.
+          bin/file2consul "${args[@]}" | tee run2.log
+          grep -q "nothing to write" run2.log
+          # A manual edit must be detected as drift and restored.
+          curl -sf -X PUT --data 'manual' "$CONSUL/v1/kv/PROD/main-db-server" >/dev/null
+          bin/file2consul "${args[@]}" | tee run3.log
+          grep -q "DRIFT" run3.log
+          test "$(curl -sf "$CONSUL/v1/kv/PROD/main-db-server?raw")" = "server1-oracle.PROD.ABC.com"
+          # -prune deletes keys under the prefix that are not in the config.
+          curl -sf -X PUT --data 'stale' "$CONSUL/v1/kv/PROD/stale-key" >/dev/null
+          bin/file2consul "${args[@]}" -prune -prefix=PROD/ | tee run4.log
+          grep -q "PRUNE" run4.log
+          test "$(curl -s -o /dev/null -w '%{http_code}' "$CONSUL/v1/kv/PROD/stale-key")" = "404"
+
+  docker:
+    name: Docker image
+    needs: test
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      packages: write # push to ghcr.io
+    env:
+      # Pushes on master and v* tags; pull requests only build.
+      PUSH: ${{ github.event_name != 'pull_request' }}
+    steps:
+      - uses: actions/checkout@v7
+
+      # The Go build cross-compiles natively; QEMU is only needed for the
+      # final stage (apk add) of non-native platforms.
+      - uses: docker/setup-qemu-action@v4
+      - uses: docker/setup-buildx-action@v4
+
+      - name: Log in to GitHub Container Registry
+        if: env.PUSH == 'true'
+        uses: docker/login-action@v4
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Image metadata
+        id: meta
+        uses: docker/metadata-action@v6
+        with:
+          images: ghcr.io/${{ github.repository }}
+          tags: |
+            type=raw,value=latest,enable={{is_default_branch}}
+            type=ref,event=branch
+            type=ref,event=pr
+            type=semver,pattern={{version}}
+            type=semver,pattern={{major}}.{{minor}}
+            type=sha
+
+      - name: Build and push
+        id: build
+        uses: docker/build-push-action@v7
+        with:
+          context: .
+          file: docker/Dockerfile
+          platforms: linux/amd64,linux/arm64
+          push: ${{ env.PUSH == 'true' }}
+          tags: ${{ steps.meta.outputs.tags }}
+          labels: ${{ steps.meta.outputs.labels }}
+          annotations: ${{ steps.meta.outputs.annotations }}
+          cache-from: type=gha
+          cache-to: type=gha,mode=max
+          provenance: mode=max
+          sbom: true
+

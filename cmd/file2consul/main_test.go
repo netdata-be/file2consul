@@ -1,0 +1,195 @@
+package main
+
+import (
+	"bytes"
+	"os"
+	"path/filepath"
+	"strings"
+	"testing"
+
+	"github.com/joeatbayes/file2consul/internal/consul"
+)
+
+func runCmd(t *testing.T, args ...string) (code int, stdout, stderr string) {
+	t.Helper()
+	var out, errOut bytes.Buffer
+	code = run(args, &out, &errOut)
+	return code, out.String(), errOut.String()
+}
+
+func writeInput(t *testing.T, content string) string {
+	t.Helper()
+	p := filepath.Join(t.TempDir(), "in.txt")
+	if err := os.WriteFile(p, []byte(content), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	return p
+}
+
+func TestNoArgumentsPrintsUsageAndDoesNothing(t *testing.T) {
+	code, _, stderr := runCmd(t)
+	if code != 2 || !strings.Contains(stderr, "Usage: file2consul") {
+		t.Fatalf("code=%d stderr=%q", code, stderr)
+	}
+}
+
+func TestHelpExitsZero(t *testing.T) {
+	if code, _, _ := runCmd(t, "-h"); code != 0 {
+		t.Fatalf("code=%d", code)
+	}
+}
+
+func TestUnknownFlagIsRejected(t *testing.T) {
+	in := writeInput(t, "k=v")
+	code, _, stderr := runCmd(t, "-in="+in, "-uri=NONE", "-dryrn")
+	if code != 2 || !strings.Contains(stderr, "-dryrn") || !strings.Contains(stderr, "-var name=value") {
+		t.Fatalf("code=%d stderr=%q", code, stderr)
+	}
+}
+
+func TestPositionalArgumentIsRejected(t *testing.T) {
+	in := writeInput(t, "k=v")
+	if code, _, _ := runCmd(t, "-in="+in, "-uri=NONE", "oops"); code != 2 {
+		t.Fatalf("code=%d", code)
+	}
+}
+
+func TestInRequired(t *testing.T) {
+	code, _, stderr := runCmd(t, "-uri=NONE")
+	if code != 2 || !strings.Contains(stderr, "-in is required") {
+		t.Fatalf("code=%d stderr=%q", code, stderr)
+	}
+}
+
+func TestInputErrorExitsOneBeforeConsul(t *testing.T) {
+	in := writeInput(t, "k=@missing.txt")
+	// The URI points nowhere: the run must stop before contacting Consul.
+	code, stdout, stderr := runCmd(t, "-in="+in, "-uri=http://127.0.0.1:1")
+	if code != 1 || !strings.Contains(stderr, "nothing written") || strings.Contains(stdout, "===") {
+		t.Fatalf("code=%d stdout=%q stderr=%q", code, stdout, stderr)
+	}
+}
+
+func TestCaseInsensitiveFlagsVarsAndSaveReadable(t *testing.T) {
+	in := writeInput(t, "{env}/b={region}\n{env}/a={company}\n")
+	out := filepath.Join(t.TempDir(), "{env}.txt")
+	code, stdout, stderr := runCmd(t, "-ENV=PROD", "-Company=ACME", "-var", "Region=eu",
+		"-IN="+in, "-URI=NONE", "-SAVEREADABLE="+out)
+	if code != 0 || !strings.Contains(stdout, "-uri=NONE") {
+		t.Fatalf("code=%d stdout=%q stderr=%q", code, stdout, stderr)
+	}
+	got, err := os.ReadFile(filepath.Join(filepath.Dir(out), "PROD.txt"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if string(got) != "PROD/a=ACME\nPROD/b=eu\n" {
+		t.Fatalf("savereadable = %q", got)
+	}
+}
+
+func TestVarFlagValidation(t *testing.T) {
+	in := writeInput(t, "k=v")
+	if code, _, _ := runCmd(t, "-in="+in, "-uri=NONE", "-var=novalue"); code != 2 {
+		t.Fatalf("code=%d", code)
+	}
+}
+
+func TestBuildPlan(t *testing.T) {
+	managed := func(v string, idx uint64) consul.Entry {
+		return consul.Entry{Value: v, Flags: consul.Fingerprint(v), ModifyIndex: idx}
+	}
+	desired := map[string]string{
+		"new":       "1",
+		"same":      "2",
+		"changed":   "3",
+		"drifted":   "4",
+		"untracked": "5",
+	}
+	current := map[string]consul.Entry{
+		"same":      managed("2", 10),
+		"changed":   managed("old", 11),
+		"drifted":   {Value: "manual", Flags: 0, ModifyIndex: 12},
+		"untracked": {Value: "5", Flags: 0, ModifyIndex: 13},
+		"extra":     managed("x", 14),
+	}
+	plan := buildPlan(desired, current, false)
+	got := map[string]change{}
+	for _, c := range plan {
+		got[c.key] = c
+	}
+	want := map[string]change{
+		"new":       {kind: kindAdd, key: "new", new: "1"},
+		"changed":   {kind: kindUpdate, key: "changed", old: "old", new: "3", index: 11},
+		"drifted":   {kind: kindDrift, key: "drifted", old: "manual", new: "4", index: 12},
+		"untracked": {kind: kindAdopt, key: "untracked", old: "5", new: "5", index: 13},
+	}
+	if len(got) != len(want) {
+		t.Fatalf("plan = %+v", plan)
+	}
+	for k, w := range want {
+		if got[k] != w {
+			t.Errorf("%s: got %+v want %+v", k, got[k], w)
+		}
+	}
+	for i := 1; i < len(plan); i++ {
+		if plan[i-1].key > plan[i].key {
+			t.Errorf("plan not sorted: %v", plan)
+		}
+	}
+}
+
+func TestBuildPlanPrune(t *testing.T) {
+	desired := map[string]string{"app/a": "1"}
+	current := map[string]consul.Entry{
+		"app/a":       {Value: "1", Flags: consul.Fingerprint("1"), ModifyIndex: 1},
+		"app/old":     {Value: "x", ModifyIndex: 7},
+		"app/folder/": {Value: "", ModifyIndex: 8},
+	}
+	if plan := buildPlan(desired, current, false); len(plan) != 0 {
+		t.Fatalf("without prune: %+v", plan)
+	}
+	plan := buildPlan(desired, current, true)
+	if len(plan) != 1 || plan[0] != (change{kind: kindDelete, key: "app/old", old: "x", index: 7}) {
+		t.Fatalf("with prune: %+v", plan)
+	}
+}
+
+func TestPruneRequiresPrefix(t *testing.T) {
+	in := writeInput(t, "app/k=v")
+	for _, args := range [][]string{
+		{"-in=" + in, "-uri=NONE", "-prune"},
+		{"-in=" + in, "-uri=NONE", "-prune", "-prefix=/"},
+		{"-in=" + in, "-uri=NONE", "-prune", "-prefix=app"},
+	} {
+		code, _, stderr := runCmd(t, args...)
+		if code != 2 || !strings.Contains(stderr, "-prune requires") {
+			t.Errorf("%v: code=%d stderr=%q", args, code, stderr)
+		}
+	}
+}
+
+func TestKeysOutsidePrefixRejected(t *testing.T) {
+	in := writeInput(t, "app/k=v\nother/k=v")
+	code, _, stderr := runCmd(t, "-in="+in, "-uri=NONE", "-prefix=app/")
+	if code != 1 || !strings.Contains(stderr, "keys outside -prefix") {
+		t.Fatalf("code=%d stderr=%q", code, stderr)
+	}
+}
+
+func TestGitLabOutput(t *testing.T) {
+	in := writeInput(t, "app/k=v\nno equals sign\n")
+	code, stdout, stderr := runCmd(t, "-in="+in, "-uri=NONE", "-gitlab")
+	if code != 0 {
+		t.Fatalf("code=%d stderr=%q", code, stderr)
+	}
+	// Info goes to the collapsed details section on stdout, at the end.
+	start := strings.Index(stdout, "section_start:")
+	if start < 0 || !strings.Contains(stdout[start:], "file2consul_details[collapsed=true]") ||
+		!strings.Contains(stdout[start:], `msg="input loaded"`) || !strings.Contains(stdout, "section_end:") {
+		t.Fatalf("stdout = %q", stdout)
+	}
+	// Warnings stay visible on stderr and are not in the details.
+	if !strings.Contains(stderr, "ignoring line") || strings.Contains(stdout, "ignoring line") || strings.Contains(stderr, "input loaded") {
+		t.Fatalf("stderr = %q stdout = %q", stderr, stdout)
+	}
+}

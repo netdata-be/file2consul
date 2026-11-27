@@ -1,0 +1,325 @@
+// Command file2consul loads key/value property files, applies variable
+// interpolation and inheritance, and synchronises the result to one or
+// more Consul servers, writing only what changed.
+package main
+
+import (
+	"errors"
+	"flag"
+	"fmt"
+	"io"
+	"log/slog"
+	"maps"
+	"os"
+	"slices"
+	"strings"
+	"time"
+
+	"github.com/joeatbayes/file2consul/internal/cli"
+	"github.com/joeatbayes/file2consul/internal/config"
+	"github.com/joeatbayes/file2consul/internal/consul"
+	"github.com/joeatbayes/file2consul/internal/diff"
+)
+
+const usageHeader = `Usage: file2consul -in=<paths> [flags]
+
+Loads key=value property files and writes the result to Consul. Only keys
+whose value differs from Consul are written; keys edited directly in
+Consul are reported as DRIFT and restored.
+
+Example:
+  file2consul -env=PROD -company=ABC -appname=peopleSearch \
+    -in=data/config/simple/template::data/config/simple/prod \
+    -uri=http://127.0.0.1:8500 -dryrun
+
+Placeholders like {env} in keys, values and @include files are replaced
+by -env, -company, -appname and -var name=value. Flag names are
+case-insensitive (-ENV works too). The Consul token is read from
+CONSUL_HTTP_TOKEN.
+
+Flags:
+`
+
+// varFlag collects repeatable -var name=value flags.
+type varFlag map[string]string
+
+func (v varFlag) String() string { return "" }
+
+func (v varFlag) Set(s string) error {
+	name, val, ok := strings.Cut(s, "=")
+	if !ok || strings.TrimSpace(name) == "" {
+		return fmt.Errorf("expected name=value, got %q", s)
+	}
+	v[strings.ToLower(strings.TrimSpace(name))] = val
+	return nil
+}
+
+type options struct {
+	in, uri, pathDelim, dc, prefix, saveReadable, cache string
+	env, company, appName                               string
+	vars                                                varFlag
+	dryRun, verbose, printLines, selfInterpolate        bool
+	noColor, prune, gitlab                              bool
+}
+
+var errUsage = errors.New("usage")
+
+// parseArgs parses the command line. It returns flag.ErrHelp for -h and
+// errUsage for any other usage error (already reported on stderr).
+func parseArgs(args []string, stderr io.Writer) (*options, error) {
+	o := &options{vars: varFlag{}}
+	fs := flag.NewFlagSet("file2consul", flag.ContinueOnError)
+	fs.SetOutput(stderr)
+	fs.Usage = func() {
+		fmt.Fprint(fs.Output(), usageHeader)
+		fs.PrintDefaults()
+	}
+	fs.StringVar(&o.in, "in", "", "input files or directories, separated by -pathdelim; later inputs override earlier ones (required)")
+	fs.StringVar(&o.uri, "uri", "http://127.0.0.1:8500", "Consul server URI(s), separated by -pathdelim; NONE = do not contact Consul")
+	fs.StringVar(&o.pathDelim, "pathdelim", "::", "separator for lists in -in and -uri")
+	fs.StringVar(&o.dc, "dc", "", "Consul datacenter")
+	fs.StringVar(&o.prefix, "prefix", "", "key prefix read from Consul to compare against (default: longest common folder of all keys)")
+	fs.StringVar(&o.saveReadable, "savereadable", "", "also write the resulting keys/values, sorted, to this file (interpolated, e.g. data/{env}.txt)")
+	fs.StringVar(&o.env, "env", "", "value for {env}")
+	fs.StringVar(&o.company, "company", "", "value for {company}")
+	fs.StringVar(&o.appName, "appname", "", "value for {appname}")
+	fs.Var(o.vars, "var", "interpolation variable `name=value` (repeatable)")
+	fs.BoolVar(&o.dryRun, "dryrun", false, "show the changes but do not write to Consul")
+	fs.BoolVar(&o.prune, "prune", false, "delete keys under -prefix that are not in the config (requires -prefix)")
+	fs.BoolVar(&o.selfInterpolate, "selfinterpolate", false, "also use the loaded properties as variables (after inheritance)")
+	fs.BoolVar(&o.verbose, "verbose", false, "debug logging")
+	fs.BoolVar(&o.printLines, "printlines", false, "log every input line")
+	fs.BoolVar(&o.noColor, "nocolor", false, "disable coloured diff output (NO_COLOR is honoured too)")
+	fs.BoolVar(&o.gitlab, "gitlab", false, "GitLab CI output: diff, plan, warnings and errors visible; info/debug logs in a collapsed section; colours on")
+	fs.StringVar(&o.cache, "cache", "", "deprecated and ignored")
+
+	if len(args) == 0 {
+		fs.Usage()
+		return nil, errUsage
+	}
+	if err := fs.Parse(cli.NormalizeArgs(args)); err != nil {
+		if errors.Is(err, flag.ErrHelp) {
+			return nil, err
+		}
+		if strings.Contains(err.Error(), "not defined") {
+			fmt.Fprintln(stderr, "hint: interpolation variables are passed as -var name=value")
+		}
+		return nil, errUsage
+	}
+	if fs.NArg() > 0 {
+		fmt.Fprintf(stderr, "unexpected argument %q (flags must start with -)\n", fs.Arg(0))
+		return nil, errUsage
+	}
+	if o.in == "" {
+		fmt.Fprintln(stderr, "-in is required")
+		return nil, errUsage
+	}
+	if o.prune && (strings.Trim(o.prefix, "/") == "" || !strings.HasSuffix(o.prefix, "/")) {
+		// Consul prefixes are plain string prefixes: "PROD" also matches
+		// "PRODUCTION/...", so pruning requires a folder ending in "/".
+		fmt.Fprintln(stderr, "-prune requires -prefix to be a folder ending in \"/\" (e.g. -prefix=PROD/); refusing to prune the whole KV store or sibling keys")
+		return nil, errUsage
+	}
+	if o.saveReadable == "NONE" {
+		o.saveReadable = ""
+	}
+	return o, nil
+}
+
+func main() {
+	os.Exit(run(os.Args[1:], os.Stdout, os.Stderr))
+}
+
+// run executes file2consul and returns the process exit code:
+// 0 success, 1 failure, 2 usage error.
+func run(args []string, stdout, stderr io.Writer) int {
+	o, err := parseArgs(args, stderr)
+	if errors.Is(err, flag.ErrHelp) {
+		return 0
+	}
+	if err != nil {
+		return 2
+	}
+	var gl *cli.GitLab
+	var log *slog.Logger
+	if o.gitlab {
+		// Info/debug logs are collected and shown at the end in a
+		// collapsed section; warnings and errors appear immediately.
+		gl = &cli.GitLab{W: stdout}
+		var details strings.Builder
+		log = cli.NewSplitLogger(stderr, &details, o.verbose)
+		defer func() {
+			if details.Len() > 0 {
+				gl.Start("file2consul_details", "Details: info/debug log", true)
+				io.WriteString(stdout, details.String())
+				gl.End("file2consul_details")
+			}
+		}()
+	} else {
+		log = cli.NewLogger(stderr, o.verbose)
+	}
+	if o.cache != "" {
+		log.Warn("-cache is deprecated and ignored; changes are computed against the live Consul state")
+	}
+
+	vars := config.NewVars(o.vars)
+	for name, val := range map[string]string{"env": o.env, "company": o.company, "appname": o.appName} {
+		if val != "" {
+			vars.Set(name, val)
+		}
+	}
+
+	start := time.Now()
+	loader := &config.Loader{Vars: vars, Log: log, PrintLines: o.printLines}
+	desired, err := loader.LoadPaths(strings.Split(o.in, o.pathDelim))
+	if err != nil {
+		for _, line := range strings.Split(err.Error(), "\n") {
+			log.Error(line)
+		}
+		log.Error("errors in the input files; nothing written to Consul")
+		return 1
+	}
+	if o.selfInterpolate {
+		desired = config.SelfInterpolate(desired, vars)
+	}
+	if o.prefix != "" {
+		// Keys outside the prefix would not be compared against Consul
+		// (and could be pruned elsewhere by mistake), so refuse them.
+		var outside []string
+		for k := range desired {
+			if !strings.HasPrefix(k, o.prefix) {
+				outside = append(outside, k)
+			}
+		}
+		if len(outside) > 0 {
+			slices.Sort(outside)
+			log.Error("keys outside -prefix", "prefix", o.prefix, "count", len(outside), "first", outside[0])
+			return 1
+		}
+	}
+	log.Info("input loaded", "keys", len(desired), "duration", time.Since(start).Round(time.Microsecond))
+
+	if o.saveReadable != "" {
+		path := vars.Interpolate(o.saveReadable)
+		if err := config.WriteDict(path, desired, config.Readable); err != nil {
+			log.Error("writing -savereadable file", "error", err)
+			return 1
+		}
+		log.Info("wrote readable copy", "path", path)
+	}
+
+	if strings.EqualFold(o.uri, "NONE") {
+		fmt.Fprintln(stdout, "NOTE: -uri=NONE, nothing sent to Consul")
+		return 0
+	}
+
+	color := !o.noColor && (cli.ColorEnabled(stdout) || (o.gitlab && os.Getenv("NO_COLOR") == ""))
+	printer := diff.NewPrinter(stdout, color)
+	ok := true
+	for i, uri := range strings.Split(o.uri, o.pathDelim) {
+		if gl != nil {
+			name := fmt.Sprintf("file2consul_consul_%d", i+1)
+			gl.Start(name, "Consul "+uri, false)
+			if !syncServer(uri, desired, o, printer, stdout, log) {
+				ok = false
+			}
+			gl.End(name)
+			continue
+		}
+		fmt.Fprintf(stdout, "\n=== %s ===\n", uri)
+		if !syncServer(uri, desired, o, printer, stdout, log) {
+			ok = false
+		}
+	}
+	reqs, conns := consul.HTTPStats()
+	log.Info("done", "http_requests", reqs, "connections", conns, "duration", time.Since(start).Round(time.Millisecond))
+	if !ok {
+		return 1
+	}
+	return 0
+}
+
+// syncServer reads the current state of one Consul server, prints the
+// diff and writes the changes. Returns false on any error.
+func syncServer(uri string, desired map[string]string, o *options, p *diff.Printer, stdout io.Writer, log *slog.Logger) bool {
+	log = log.With("consul", uri)
+	client := consul.NewClient(uri, o.dc)
+	prefix := o.prefix
+	if prefix == "" {
+		prefix = consul.CommonKeyPrefix(slices.Collect(maps.Keys(desired)))
+	}
+	log.Debug("reading current state", "prefix", prefix)
+	current, err := client.GetTree(prefix)
+	if err != nil {
+		log.Error("reading current values failed", "error", err)
+		return false
+	}
+
+	plan := buildPlan(desired, current, o.prune)
+	if !o.prune {
+		if extra := extraKeys(desired, current); len(extra) > 0 {
+			log.Info("keys in Consul not in the config (use -prune to delete)", "prefix", prefix, "count", len(extra))
+		}
+	}
+	var ops []consul.Op
+	for _, c := range plan {
+		switch c.kind {
+		case kindAdd:
+			p.Added(c.key, c.new)
+		case kindUpdate:
+			p.Changed(c.key, c.old, c.new, fmt.Sprintf("(config changed, ModifyIndex %d)", c.index))
+		case kindDrift:
+			p.Changed(c.key, c.old, c.new, fmt.Sprintf("(DRIFT: modified outside file2consul, ModifyIndex %d)", c.index))
+		case kindAdopt:
+			log.Debug("start tracking unchanged key", "key", c.key)
+		case kindDelete:
+			note := "(not in config)"
+			if !current[c.key].Managed() {
+				note = "(not in config, not written by file2consul)"
+			}
+			p.Removed(c.key, c.old, note)
+		}
+		ops = append(ops, consul.Op{Key: c.key, Value: c.new, Index: c.index, Delete: c.kind == kindDelete})
+	}
+	n := countKinds(plan)
+	unchanged := len(desired) - n[kindAdd] - n[kindUpdate] - n[kindDrift]
+	fmt.Fprintf(stdout, "Plan: %d to add, %d changed in config, %d drifted (manual edit in Consul, will be restored), %d unchanged",
+		n[kindAdd], n[kindUpdate], n[kindDrift], unchanged)
+	if o.prune {
+		fmt.Fprintf(stdout, ", %d to delete", n[kindDelete])
+	}
+	if n[kindAdopt] > 0 {
+		fmt.Fprintf(stdout, " (%d of which get a tracking fingerprint)", n[kindAdopt])
+	}
+	fmt.Fprintln(stdout)
+	var pruned []string
+	for _, c := range plan {
+		if c.kind == kindDelete {
+			pruned = append(pruned, c.key)
+		}
+	}
+	p.PruneSummary(pruned, o.dryRun)
+
+	switch {
+	case len(ops) == 0:
+		fmt.Fprintln(stdout, "NOTE: Consul is up to date, nothing to write")
+		return true
+	case o.dryRun:
+		fmt.Fprintln(stdout, "NOTE: -dryrun specified, nothing written")
+		return true
+	}
+
+	res, err := client.WriteCAS(ops)
+	ok := err == nil
+	if res != nil {
+		fmt.Fprintf(stdout, "Wrote %d keys in %d request(s)\n", len(res.Written), res.Requests)
+		for _, k := range slices.Sorted(maps.Keys(res.Conflicts)) {
+			log.Error("key not written", "key", k, "reason", res.Conflicts[k])
+			ok = false
+		}
+	}
+	if err != nil {
+		log.Error("writing failed", "error", err)
+	}
+	return ok
+}
