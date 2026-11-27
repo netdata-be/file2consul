@@ -63,6 +63,7 @@ type options struct {
 	context                                             int
 	auditPrefix, auditKeepText                          string
 	auditKeep                                           time.Duration
+	gl                                                  *cli.GitLab // set with -gitlab
 }
 
 var (
@@ -181,6 +182,7 @@ func run(args []string, stdout, stderr io.Writer) int {
 		// Info/debug logs are collected and shown at the end in a
 		// collapsed section; warnings and errors appear immediately.
 		gl = &cli.GitLab{W: stdout}
+		o.gl = gl
 		var details strings.Builder
 		log = cli.NewSplitLogger(stderr, &details, o.verbose)
 		defer func() {
@@ -349,6 +351,9 @@ func syncServer(server int, uri string, desired map[string]string, o *options, p
 		fmt.Fprintln(stdout, "NOTE: these keys have no file2consul fingerprint yet, so a change in the files cannot be told apart from a manual edit in Consul. "+
 			"After the first run without -dryrun all keys are tracked and manual edits are reported as DRIFT.")
 	}
+	if o.auditPrefix != "" {
+		printLastWriters(server, client, o, prefix, plan, current, stdout, log)
+	}
 	var pruned []string
 	for _, c := range plan {
 		if c.kind == kindDelete {
@@ -406,4 +411,43 @@ func cleanupAuditRecords(c *consul.Client, o *options, log *slog.Logger) {
 		return
 	}
 	log.Debug("old audit records deleted", "count", n, "older_than", o.auditKeepText)
+}
+
+// printLastWriters shows, for every existing key that changes, which run
+// last wrote its current value (from the audit key index). With -gitlab
+// it is a collapsed section.
+func printLastWriters(server int, c *consul.Client, o *options, prefix string, plan []change, current map[string]consul.Entry, stdout io.Writer, log *slog.Logger) {
+	var keys []string
+	for _, ch := range plan {
+		if ch.kind != kindAdd && ch.kind != kindAdopt {
+			keys = append(keys, ch.key)
+		}
+	}
+	if len(keys) == 0 {
+		return
+	}
+	writers, err := lastWriters(c, o.auditPrefix, prefix, keys)
+	if err != nil {
+		log.Warn("reading audit key index failed", "error", err)
+		return
+	}
+	header := fmt.Sprintf("Last written by (%d changed key(s))", len(keys))
+	name := fmt.Sprintf("file2consul_last_written_%d", server+1)
+	if o.gl != nil {
+		o.gl.Start(name, header, true)
+		defer o.gl.End(name)
+	} else {
+		fmt.Fprintln(stdout, header+":")
+	}
+	for _, k := range keys {
+		e, ok := writers[k]
+		switch {
+		case !ok:
+			fmt.Fprintf(stdout, "  %s: no audit entry (not written by file2consul with audit records yet)\n", k)
+		case e.ModifyIndex != 0 && current[k].ModifyIndex != e.ModifyIndex:
+			fmt.Fprintf(stdout, "  %s: %s; changed outside file2consul afterwards (ModifyIndex %d, was %d)\n", k, describeWriter(e), current[k].ModifyIndex, e.ModifyIndex)
+		default:
+			fmt.Fprintf(stdout, "  %s: %s\n", k, describeWriter(e))
+		}
+	}
 }

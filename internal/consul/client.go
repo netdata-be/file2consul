@@ -212,7 +212,7 @@ type Op struct {
 	Value  string
 	Index  uint64
 	Delete bool
-	Force  bool // with Delete: delete without check-and-set
+	Force  bool // write or delete without check-and-set
 }
 
 // Result summarises the outcome of WriteCAS.
@@ -253,8 +253,12 @@ func encodeOp(op Op) []byte {
 		b, _ := json.Marshal(txnOp{KV: txnKV{Verb: "delete-cas", Key: op.Key, Index: op.Index}})
 		return b
 	}
+	verb := "cas"
+	if op.Force {
+		verb = "set"
+	}
 	b, _ := json.Marshal(txnOp{KV: txnKV{
-		Verb:  "cas",
+		Verb:  verb,
 		Key:   op.Key,
 		Value: base64.StdEncoding.EncodeToString([]byte(op.Value)),
 		Flags: Fingerprint(op.Value),

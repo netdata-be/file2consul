@@ -121,7 +121,14 @@ Use `-dryrun` in merge request pipelines to review changes before they are appli
 
 ### Audit records
 
-Consul does not record who changed a key. With `-gitlab` (or an explicit `-audit-prefix`) file2consul writes one JSON record per run and Consul server that changed something, e.g. `file2consul/audit/2026-11-27T15-40-51.287Z_job98765_0`:
+Consul does not record who changed a key. With `-gitlab` (or an explicit `-audit-prefix`) file2consul keeps its own audit trail in Consul, below `file2consul/audit/`:
+
+| Key | Content |
+|---|---|
+| `runs/<time>_job<id>_<n>` | One record per run and Consul server that changed something |
+| `keys/<consul key>` | The last run that wrote (or pruned) that key |
+
+A run record:
 
 ```json
 {
@@ -131,8 +138,10 @@ Consul does not record who changed a key. With `-gitlab` (or an explicit `-audit
   "consul": "http://consul.service.consul:8500",
   "prefix": "customers/acme/platform/config/uat/",
   "env": "uat",
-  "project": "acme/config", "commit": "97847be…", "ref": "main",
-  "pipeline": "https://gitlab…/pipelines/1234", "job": "https://gitlab…/jobs/98765",
+  "project": "acme/config", "commit": "97847be0c1d2…", "ref": "main",
+  "pipeline_id": "1234", "pipeline": "https://gitlab…/pipelines/1234",
+  "job_id": "98765", "job": "https://gitlab…/jobs/98765",
+  "runner": "17 uat-runner",
   "summary": {"config changed": 1, "drift restored": 1},
   "changes": [
     {"key": "customers/…/uat/customer", "action": "config changed", "result": "written", "modify_index": 61012488},
@@ -141,13 +150,22 @@ Consul does not record who changed a key. With `-gitlab` (or an explicit `-audit
 }
 ```
 
+A key index entry holds the same identification (time, user, commit, pipeline, job, runner) plus the action, the `modify_index` written and a link to the run record.
+
+**In the output**, every key that changes gets a line in a **Last written by** section (collapsed with `-gitlab`):
+
+```
+Last written by (2 changed key(s))
+  …/uat/customer: 2026-11-27T15:43:26Z by jdoe, pipeline 1234, commit 97847be0, job 98765, runner 17 uat-runner, https://…/pipelines/1234
+  infra-base-path-uat: 2026-11-27T15:43:26Z by jdoe, pipeline 1234, …; changed outside file2consul afterwards (ModifyIndex 37, was 34)
+```
+
 * `user` is `GITLAB_USER_LOGIN`: whoever started the pipeline (for a merge, the person who merged; for a schedule, its owner). Outside GitLab it is `$USER`.
 * Values are never stored (they may be secrets); they are in Git and in the job log.
-* `modify_index` is the key's new `ModifyIndex`, so "who last changed key X" is the record whose change matches the key's current `ModifyIndex`.
-* For drift, the record shows who restored the key, not who made the manual edit.
-* The record is written right after the changes. If that fails, the run exits 1.
-* Audit records are never compared or pruned, also when they are under `-prefix`. The Consul token needs write access to the audit prefix.
-* `-audit-keep=90d` deletes older records; by default all records are kept.
+* For drift, the trail shows which pipeline wrote the value and that it was changed afterwards, not who made the manual edit.
+* The record and index are written right after the changes. If that fails, the run exits 1.
+* Audit keys are never compared or pruned, also when they are under `-prefix`. The Consul token needs write access to the audit prefix.
+* `-audit-keep=90d` deletes older run records; the key index keeps one entry per key and is not cleaned up.
 
 ### Pruning
 

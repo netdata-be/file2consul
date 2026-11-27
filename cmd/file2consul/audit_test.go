@@ -101,13 +101,15 @@ func TestAuditIntegration(t *testing.T) {
 	}
 	t.Setenv("GITLAB_USER_LOGIN", "tester")
 	t.Setenv("CI_JOB_ID", "42")
+	t.Setenv("CI_PIPELINE_ID", "1234")
+	t.Setenv("CI_COMMIT_SHA", "0123456789abcdef0123456789abcdef01234567")
 	c := consul.NewClient(uri, "")
 	req, _ := http.NewRequest(http.MethodDelete, uri+"/v1/kv/auditit?recurse=true", nil)
 	http.DefaultClient.Do(req)
 
-	// An old record that -audit-keep must remove, inside -prefix so the
-	// test also proves audit records are never pruned as config keys.
-	old := "auditit/audit/" + time.Now().Add(-48*time.Hour).UTC().Format(auditTimeLayout) + "_job1_0"
+	// An old run record that -audit-keep must remove. The audit prefix is
+	// inside -prefix, so this also proves audit keys are never pruned.
+	old := "auditit/audit/runs/" + time.Now().Add(-48*time.Hour).UTC().Format(auditTimeLayout) + "_job1_0"
 	if err := c.Create(old, "{}"); err != nil {
 		t.Fatal(err)
 	}
@@ -115,27 +117,43 @@ func TestAuditIntegration(t *testing.T) {
 	args := []string{"-in=" + in, "-uri=" + uri, "-prefix=auditit/", "-prune",
 		"-audit-prefix=auditit/audit/", "-audit-keep=24h", "-nocolor"}
 	code, stdout, stderr := runCmd(t, args...)
-	if code != 0 || !strings.Contains(stdout, "Audit record: auditit/audit/") || strings.Contains(stdout, "PRUNE") {
+	if code != 0 || !strings.Contains(stdout, "Audit record: auditit/audit/runs/") || strings.Contains(stdout, "PRUNE") {
 		t.Fatalf("code=%d stdout=%q stderr=%q", code, stdout, stderr)
 	}
-	keys, _ := c.ListKeys("auditit/audit/")
-	if len(keys) != 1 || keys[0] == old || !strings.Contains(keys[0], "_job42_") {
-		t.Fatalf("audit keys = %v", keys)
+	runs, _ := c.ListKeys("auditit/audit/runs/")
+	if len(runs) != 1 || runs[0] == old || !strings.Contains(runs[0], "_job42_") {
+		t.Fatalf("run records = %v", runs)
 	}
-	tree, _ := c.GetTree(keys[0])
+	tree, _ := c.GetTree(runs[0])
 	var rec auditRecord
-	if err := json.Unmarshal([]byte(tree[keys[0]].Value), &rec); err != nil {
+	if err := json.Unmarshal([]byte(tree[runs[0]].Value), &rec); err != nil {
 		t.Fatal(err)
 	}
-	if rec.User != "tester" || len(rec.Changes) != 1 || rec.Changes[0].Key != "auditit/app/k" || rec.Changes[0].ModifyIndex == 0 {
+	if rec.User != "tester" || rec.PipelineID != "1234" || rec.JobID != "42" || len(rec.Changes) != 1 ||
+		rec.Changes[0].Key != "auditit/app/k" || rec.Changes[0].ModifyIndex == 0 {
 		t.Fatalf("record = %+v", rec)
 	}
-	if strings.Contains(tree[keys[0]].Value, "secret-value") {
+	if strings.Contains(tree[runs[0]].Value, "secret-value") {
 		t.Fatal("value leaked into audit record")
+	}
+	idx, _ := lastWriters(c, "auditit/audit/", "auditit/", []string{"auditit/app/k"})
+	if e := idx["auditit/app/k"]; e.PipelineID != "1234" || e.Record != runs[0] || e.ModifyIndex != rec.Changes[0].ModifyIndex {
+		t.Fatalf("index entry = %+v", e)
 	}
 
 	// No changes: no new record.
 	if code, stdout, _ := runCmd(t, args...); code != 0 || strings.Contains(stdout, "Audit record") {
 		t.Fatalf("second run: code=%d stdout=%q", code, stdout)
+	}
+
+	// Manual edit: the output names the pipeline that wrote the value and
+	// says it was changed outside file2consul afterwards.
+	req, _ = http.NewRequest(http.MethodPut, uri+"/v1/kv/auditit/app/k", strings.NewReader("manual"))
+	http.DefaultClient.Do(req)
+	code, stdout, _ = runCmd(t, append(args, "-dryrun")...)
+	if code != 0 || !strings.Contains(stdout, "Last written by (1 changed key(s))") ||
+		!strings.Contains(stdout, "by tester, pipeline 1234, commit 01234567, job 42") ||
+		!strings.Contains(stdout, "changed outside file2consul afterwards") {
+		t.Fatalf("third run: code=%d stdout=%q", code, stdout)
 	}
 }
