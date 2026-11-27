@@ -144,7 +144,9 @@ consul-plan:
 
 The Vault role (`auth/jwt/role/file2consul`) should bind the project and branch claims and grant only the metadata read policy above. `-vault-check=false` turns the check off.
 
-**Input errors stop the run.** A missing input path, an unreadable file or a missing `@include` file is reported and nothing is written to Consul. Lines without `=` are ignored with one warning per file.
+**Input errors stop the run.** A missing input path, an unreadable file or an `@include` that is a directory or unreadable is reported and nothing is written to Consul.
+
+**Missing `@include` files are skipped.** A `key=@file` line whose file does not exist gives a warning (`skipping key: include file does not exist`, with file:line) and is ignored as a whole, including its `+` continuation lines: the `@file` text is never written. If the key was defined in an earlier input (inheritance), that value stays. Skipped keys are never pruned, so `-prune` does not delete their current value from Consul. With `-strict` a missing include is an error. Lines without `=` are ignored with one warning per file.
 
 **Output.** The diff and the plan summary go to stdout; log messages (`level=INFO ...`) go to stderr. On a terminal and with `-gitlab`, log lines are coloured by level: `ERROR` red, `WARN` yellow, `DEBUG` dimmed (`-nocolor` or `NO_COLOR` turn this off).
 

@@ -4,6 +4,7 @@ import (
 	"bufio"
 	"errors"
 	"fmt"
+	"io/fs"
 	"log/slog"
 	"maps"
 	"os"
@@ -29,6 +30,19 @@ type Loader struct {
 
 	// Origins is filled by LoadPaths: where each key was (last) defined.
 	Origins map[string]Origin
+
+	// Skipped is filled by LoadPaths: key=@file lines whose include file
+	// does not exist. Such a line is ignored as a whole (an earlier
+	// definition of the key stays); the caller reports it and must not
+	// prune these keys.
+	Skipped []SkippedInclude
+}
+
+// SkippedInclude is a key=@file line skipped because file does not exist.
+type SkippedInclude struct {
+	Key     string
+	At      Origin
+	Include string
 }
 
 // Origin tells where a key was defined, for messages about its value.
@@ -120,6 +134,7 @@ func (l *Loader) LoadPaths(paths []string) (map[string]string, error) {
 
 	dict := make(map[string]string)
 	l.Origins = make(map[string]Origin)
+	l.Skipped = nil
 	for _, in := range inputs {
 		if in.fromDir && includes[filepath.Clean(in.path)] {
 			l.log().Debug("skipping file used as @include", "path", in.path)
@@ -167,6 +182,7 @@ func (l *Loader) LoadFile(path string, dict map[string]string) error {
 	sc.Buffer(make([]byte, 64*1024), 16*1024*1024) // allow long lines
 	lineNo := 0
 	lastKey := ""
+	skipping := false // after a skipped line: ignore its + continuation lines
 	ignored, firstIgnored := 0, 0
 	for sc.Scan() {
 		lineNo++
@@ -177,6 +193,10 @@ func (l *Loader) LoadFile(path string, dict map[string]string) error {
 		if line == "" || strings.HasPrefix(line, "#") {
 			continue
 		}
+		if strings.HasPrefix(line, "+") && len(line) > 1 && skipping {
+			continue
+		}
+		skipping = false
 		if strings.HasPrefix(line, "+") && len(line) > 1 && lastKey != "" {
 			dict[lastKey] += "\t" + l.Vars.Interpolate(strings.TrimSpace(line[1:]))
 			continue
@@ -192,22 +212,28 @@ func (l *Loader) LoadFile(path string, dict map[string]string) error {
 		}
 		key := strings.TrimSpace(l.Vars.Interpolate(k))
 		val := strings.TrimSpace(l.Vars.Interpolate(v))
-		dict[key] = val
-		if l.Origins != nil {
-			l.Origins[key] = Origin{File: path, Line: lineNo}
-		}
+		origin := Origin{File: path, Line: lineNo}
 		if inc, isInclude := strings.CutPrefix(val, "@"); isInclude {
 			incPath := filepath.Join(filepath.Dir(path), inc)
-			if l.Origins != nil {
-				l.Origins[key] = Origin{File: path, Line: lineNo, Include: incPath}
-			}
+			origin.Include = incPath
 			data, err := readInclude(incPath)
-			if err != nil {
+			switch {
+			case errors.Is(err, fs.ErrNotExist):
+				// Skip the whole line; an earlier definition stays.
+				l.Skipped = append(l.Skipped, SkippedInclude{Key: key, At: origin, Include: incPath})
+				skipping = true
+				lastKey = ""
+				continue
+			case err != nil:
 				errs = append(errs, fmt.Errorf("%s:%d: include: %w", path, lineNo, err))
-			} else {
-				dict[key] = l.Vars.Interpolate(string(data))
+			default:
+				val = l.Vars.Interpolate(string(data))
 				log.Debug("included file", "key", key, "path", incPath, "bytes", len(data))
 			}
+		}
+		dict[key] = val
+		if l.Origins != nil {
+			l.Origins[key] = origin
 		}
 		lastKey = key
 		log.Debug("set", "key", key)

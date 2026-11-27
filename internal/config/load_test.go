@@ -79,7 +79,10 @@ func TestLoadErrors(t *testing.T) {
 		t.Fatal("expected errors")
 	}
 	msg := err.Error()
-	for _, want := range []string{"a.txt:1: include", "a.txt:2: include", "is a directory", "nope"} {
+	if strings.Contains(msg, "missing.txt") {
+		t.Errorf("a missing include is skipped, not an error: %q", msg)
+	}
+	for _, want := range []string{"a.txt:2: include", "is a directory", "nope"} {
 		if !strings.Contains(msg, want) {
 			t.Errorf("error %q does not mention %q", msg, want)
 		}
@@ -187,5 +190,28 @@ func TestLoadExcludeAndOrigins(t *testing.T) {
 	}
 	if s := l.Origins["k1"].String(); !strings.HasSuffix(s, "a.txt:1") {
 		t.Fatalf("origin string = %q", s)
+	}
+}
+
+func TestLoadSkipsMissingInclude(t *testing.T) {
+	dir := t.TempDir()
+	common := writeFile(t, dir, "common.txt", "app/conf=from-common\napp/other=1\n")
+	uat := writeFile(t, dir, "uat.txt", "app/conf=@bucket_config.json\n+ continuation of the skipped line\napp/new=@also_missing.json\napp/other=2\n")
+	l := newLoader(nil)
+	got, err := l.LoadPaths([]string{common, uat})
+	if err != nil {
+		t.Fatal(err)
+	}
+	// The skipped line keeps the inherited value; a new key is absent.
+	want := map[string]string{"app/conf": "from-common", "app/other": "2"}
+	if !reflect.DeepEqual(got, want) {
+		t.Fatalf("got %v want %v", got, want)
+	}
+	if len(l.Skipped) != 2 || l.Skipped[0].Key != "app/conf" || l.Skipped[0].At.Line != 1 ||
+		filepath.Base(l.Skipped[0].Include) != "bucket_config.json" || l.Skipped[1].Key != "app/new" {
+		t.Fatalf("skipped = %+v", l.Skipped)
+	}
+	if filepath.Base(l.Origins["app/conf"].File) != "common.txt" {
+		t.Fatalf("origin should stay the inherited one: %+v", l.Origins["app/conf"])
 	}
 }

@@ -236,3 +236,29 @@ func TestLockIntegration(t *testing.T) {
 		t.Fatalf("after release: code=%d stdout=%q stderr=%q", code, stdout, stderr)
 	}
 }
+
+// Integration: a key whose @include file is missing is not pruned.
+func TestSkippedIncludeNotPruned(t *testing.T) {
+	uri := os.Getenv("F2C_TEST_CONSUL")
+	if uri == "" {
+		t.Skip("F2C_TEST_CONSUL not set")
+	}
+	c := consul.NewClient(uri, "")
+	req, _ := http.NewRequest(http.MethodDelete, uri+"/v1/kv/skiptest?recurse=true", nil)
+	http.DefaultClient.Do(req)
+	if _, err := c.WriteCAS([]consul.Op{{Key: "skiptest/bucket", Value: "existing"}, {Key: "skiptest/stale", Value: "x"}}); err != nil {
+		t.Fatal(err)
+	}
+	in := writeInput(t, "skiptest/bucket=@bucket_config.json\nskiptest/ok=1\n")
+	code, stdout, stderr := runCmd(t, "-in="+in, "-uri="+uri, "-prefix=skiptest/", "-prune", "-nocolor")
+	if code != 0 || !strings.Contains(stdout, "PRUNE") || strings.Contains(stdout, "skiptest/bucket") {
+		t.Fatalf("code=%d stdout=%q stderr=%q", code, stdout, stderr)
+	}
+	tree, _ := c.GetTree("skiptest/")
+	if tree["skiptest/bucket"].Value != "existing" || tree["skiptest/ok"].Value != "1" {
+		t.Fatalf("tree = %+v", tree)
+	}
+	if _, pruned := tree["skiptest/stale"]; pruned {
+		t.Fatal("stale key should have been pruned")
+	}
+}

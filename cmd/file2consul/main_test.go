@@ -66,7 +66,7 @@ func TestInRequired(t *testing.T) {
 }
 
 func TestInputErrorExitsOneBeforeConsul(t *testing.T) {
-	in := writeInput(t, "k=@missing.txt")
+	in := writeInput(t, "k=@.") // include of a directory: an error
 	// The URI points nowhere: the run must stop before contacting Consul.
 	code, stdout, stderr := runCmd(t, "-in="+in, "-uri=http://127.0.0.1:1")
 	if code != 1 || !strings.Contains(stderr, "nothing written") || strings.Contains(stdout, "===") {
@@ -416,5 +416,21 @@ func TestVaultNotContactedWithoutReferences(t *testing.T) {
 	code, _, stderr := runCmd(t, "-in="+in, "-uri=NONE", "-vault-role=file2consul")
 	if code != 0 || calls.Load() != 0 || strings.Contains(stderr, "Vault") && strings.Contains(stderr, "msg=") && strings.Contains(stderr, "skipping Vault") {
 		t.Fatalf("code=%d vault calls=%d stderr=%q", code, calls.Load(), stderr)
+	}
+}
+
+func TestMissingIncludeIsSkipped(t *testing.T) {
+	in := writeInput(t, "app/bucket=@bucket_config.json\napp/ok=1\n")
+	out := filepath.Join(t.TempDir(), "out.txt")
+	code, _, stderr := runCmd(t, "-in="+in, "-uri=NONE", "-savereadable="+out)
+	if code != 0 || !strings.Contains(stderr, `level=WARN msg="skipping key: include file does not exist" key=app/bucket`) ||
+		!strings.Contains(stderr, "in.txt:1") {
+		t.Fatalf("code=%d stderr=%q", code, stderr)
+	}
+	if got, _ := os.ReadFile(out); string(got) != "app/ok=1\n" {
+		t.Fatalf("skipped key must not be written: %q", got)
+	}
+	if code, _, _ := runCmd(t, "-in="+in, "-uri=NONE", "-strict"); code != 1 {
+		t.Fatalf("-strict: code=%d", code)
 	}
 }

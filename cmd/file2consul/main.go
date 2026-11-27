@@ -92,7 +92,8 @@ type options struct {
 	lockPrefix                                          string
 	reportPath                                          string
 	mrComment                                           bool
-	report                                              *report // set with -report or -mr-comment
+	report                                              *report         // set with -report or -mr-comment
+	keepKeys                                            map[string]bool // never pruned: skipped @include lines
 	lockTimeout                                         time.Duration
 	auditKeep                                           time.Duration
 	gl                                                  *cli.GitLab // set with -gitlab
@@ -281,6 +282,10 @@ func run(args []string, stdout, stderr io.Writer) int {
 	if o.selfInterpolate {
 		desired = config.SelfInterpolate(desired, vars)
 	}
+	if !reportSkipped(loader.Skipped, o, log) {
+		log.Error("input check failed; nothing written to Consul")
+		return 1
+	}
 	// Log in to Vault first, so a missing token or failed login is the
 	// first thing reported; the Vault validation is then skipped.
 	var vc *vaultCheck
@@ -401,6 +406,14 @@ func syncServer(server int, uri string, desired map[string]string, o *options, p
 			if _, wanted := desired[k]; !wanted && strings.HasPrefix(k, own) {
 				delete(current, k)
 			}
+		}
+	}
+
+	// Keys whose line was skipped (missing @include) keep their value in
+	// Consul: they are not compared and never pruned.
+	for k := range o.keepKeys {
+		if _, wanted := desired[k]; !wanted {
+			delete(current, k)
 		}
 	}
 
@@ -780,5 +793,24 @@ func (vc *vaultCheck) check(origins map[string]config.Origin, strict bool, log *
 		}
 	}
 	log.Info("Vault references checked", "references", len(vc.refs), "verified", verified)
+	return ok
+}
+
+// reportSkipped warns about key=@file lines that were skipped because the
+// include file does not exist (errors with -strict), and remembers the
+// keys so they are never pruned. It returns false with -strict.
+func reportSkipped(skipped []config.SkippedInclude, o *options, log *slog.Logger) bool {
+	o.keepKeys = make(map[string]bool, len(skipped))
+	ok := true
+	for _, sk := range skipped {
+		o.keepKeys[sk.Key] = true
+		args := []any{"key", sk.Key, "include", sk.Include, "defined_at", fmt.Sprintf("%s:%d", sk.At.File, sk.At.Line)}
+		if o.strict {
+			log.Error("include file does not exist", args...)
+			ok = false
+		} else {
+			log.Warn("skipping key: include file does not exist", args...)
+		}
+	}
 	return ok
 }
