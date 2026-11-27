@@ -82,12 +82,28 @@ The Consul token is read from `CONSUL_HTTP_TOKEN`.
 | JSON | `{…}`/`[…]` that parses, or has JSON structure (`"key":`); `.json` | must parse |
 | YAML | `---`, or several lines that mostly look like `key: value` / `- item`; `.yaml`, `.yml` | must parse (all documents) |
 | XML | `<?xml`, or `<…>` that is well-formed; `.xml` | well-formed, one root element |
+| TOML | `[table]` and `key = <TOML value>` lines with a quoted string or table header; `.toml` (INI files with unquoted values are not TOML) | must parse |
+| HCL | blocks like `job "web" {` with `key = value` and no lines ending in `;` (nginx); `.hcl`, `.tf`, `.nomad` | must parse |
+| JWT | `header.payload.signature` with a JSON header containing `alg`; `.jwt` | header and claims must parse; expired (`exp`) or not yet valid (`nbf`) is a warning |
 | PEM | `-----BEGIN …`; `.pem`, `.crt`, `.cer`, `.key` | every certificate must parse; expired or expiring within 30 days is a warning |
 | Base64 | `.b64`, `.base64` only (almost any word is valid base64) | must decode |
 
-An invalid value is an error: the run stops before anything is written. `{env}`-style text, nginx configs, `a=b` lines and HTML (`<br>`) stay plain text.
+An invalid value is an error: the run stops before anything is written. 
 
-**Readable diffs.** Certificates are shown as a summary (subject, issuer, serial, validity, SANs, key type, SHA-256 fingerprint), so a renewal shows only the new serial, expiry date and fingerprint. Private keys are shown only by type and fingerprint, never their content. Base64 values that decode to text (or to a certificate) are shown decoded. The header says so, e.g. `(shown as certificate summary)`; Consul always gets the value unchanged. The audit trail uses the same rendering.
+**Checks by key name** (warnings; errors with `-strict`): the last word of a key name says what its value should be. Plural names (`…_cidrs`, `…_hosts`) accept a comma, space or newline separated list; values with templates or placeholders are skipped.
+
+| Key name ends in | Value must be |
+|---|---|
+| `url`, `uri`, `endpoint`, `href` | a URL with a scheme and host (`https://…`, `postgres://…`, `jdbc:…`) |
+| `host`, `hostname`, `fqdn` | a host name or IP, optionally with `:port` |
+| `addr`, `address`, `hostport` | `host:port` or `:port` (or a unix socket) |
+| `port` | a number from 1 to 65535 |
+| `cidr`, `subnet` | a network like `10.0.0.0/16` (host bits set is reported) |
+| `ip` | an IPv4 or IPv6 address |
+
+Words are split on `_`, `-`, `.` and camelCase, so `db_url`, `apiEndpoint` and `listen-addr` match, but `localhost` and `report` do not. `{env}`-style text, nginx configs, `a=b` lines and HTML (`<br>`) stay plain text.
+
+**Readable diffs.** Certificates are shown as a summary (subject, issuer, serial, validity, SANs, key type, SHA-256 fingerprint), so a renewal shows only the new serial, expiry date and fingerprint. Private keys are shown only by type and fingerprint, never their content. JWTs are shown as header and claims (with readable times), without the signature. Base64 values that decode to text (or to a certificate) are shown decoded. The header says so, e.g. `(shown as certificate summary)`; Consul always gets the value unchanged. The audit trail uses the same rendering.
 
 **Input errors stop the run.** A missing input path, an unreadable file or a missing `@include` file is reported and nothing is written to Consul. Lines without `=` are ignored with one warning per file.
 

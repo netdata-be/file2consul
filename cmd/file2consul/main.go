@@ -621,6 +621,9 @@ func checkInput(desired map[string]string, origins map[string]config.Origin, str
 				report("value warning", "key", k, "type", string(kind), "problem", p.Msg, "defined_at", at)
 			}
 		}
+		for _, p := range values.CheckByKeyName(k, desired[k]) {
+			report("value does not match its key name", "key", k, "problem", p.Msg, "defined_at", at)
+		}
 	}
 	return ok
 }

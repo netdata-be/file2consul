@@ -37,19 +37,28 @@ const (
 	PEM    Kind = "pem"
 	XML    Kind = "xml"
 	Base64 Kind = "base64"
+	TOML   Kind = "toml"
+	HCL    Kind = "hcl"
+	JWT    Kind = "jwt"
 )
 
 // Detect returns the kind of a value, mainly from its content, so JSON
 // or YAML inside a single value is recognised too. A kind is only
 // returned on strong signals, so ordinary text is never reported:
 //
-//   - a .json/.yaml/.yml/.pem/.crt/.cer/.key/.xml/.b64/.base64 extension
-//     of the @include file or the key decides;
+//   - an extension of the @include file or the key decides: .json, .yaml,
+//     .yml, .toml, .hcl, .tf, .nomad, .xml, .pem, .crt, .cer, .key, .jwt,
+//     .b64, .base64;
 //   - a PEM block ("-----BEGIN ") is PEM;
+//   - header.payload.signature with a JSON header containing "alg" is JWT;
 //   - "<?xml" is XML; other <...> content only when it is well-formed XML
 //     (HTML such as "<br>" is left alone);
 //   - {...} or [...] is JSON when it parses, or when it has JSON structure
 //     ("key": or ["...") but does not parse; "{env}" stays plain text;
+//   - blocks like `job "web" {` with key = value lines (and no lines
+//     ending in ";", like nginx) are HCL;
+//   - [tables] and key = <TOML value> lines are TOML (INI files with
+//     unquoted values are not);
 //   - "---" or several lines that mostly look like YAML ("key: value",
 //     "- item") is YAML.
 //
@@ -61,32 +70,47 @@ func Detect(key, value, includeFile string) Kind {
 			return JSON
 		case ".yaml", ".yml":
 			return YAML
+		case ".toml":
+			return TOML
+		case ".hcl", ".tf", ".nomad":
+			return HCL
 		case ".pem", ".crt", ".cer", ".key":
 			return PEM
 		case ".xml":
 			return XML
+		case ".jwt":
+			return JWT
 		case ".b64", ".base64":
 			return Base64
 		}
 	}
 	t := strings.TrimSpace(value)
-	switch {
-	case strings.Contains(t, "-----BEGIN "):
+	if strings.Contains(t, "-----BEGIN ") {
 		return PEM
-	case strings.HasPrefix(t, "<?xml"):
+	}
+	if isJWT(t) {
+		return JWT
+	}
+	if strings.HasPrefix(t, "<?xml") {
 		return XML
-	case strings.HasPrefix(t, "<") && strings.HasSuffix(t, ">"):
-		if len(Validate(XML, t, time.Time{})) == 0 {
-			return XML
-		}
-	case (strings.HasPrefix(t, "{") && strings.HasSuffix(t, "}")) ||
-		(strings.HasPrefix(t, "[") && strings.HasSuffix(t, "]")):
-		if json.Valid([]byte(t)) || jsonStructure.MatchString(t) {
-			return JSON
-		}
-	case strings.HasPrefix(t, "---"):
+	}
+	if strings.HasPrefix(t, "<") && strings.HasSuffix(t, ">") && len(Validate(XML, t, time.Time{})) == 0 {
+		return XML
+	}
+	if ((strings.HasPrefix(t, "{") && strings.HasSuffix(t, "}")) || (strings.HasPrefix(t, "[") && strings.HasSuffix(t, "]"))) &&
+		(json.Valid([]byte(t)) || jsonStructure.MatchString(t)) {
+		return JSON
+	}
+	if strings.HasPrefix(t, "---") {
 		return YAML
-	case looksLikeYAML(t):
+	}
+	if looksLikeHCL(t) {
+		return HCL
+	}
+	if looksLikeTOML(t) {
+		return TOML
+	}
+	if looksLikeYAML(t) {
 		return YAML
 	}
 	return Plain
@@ -144,6 +168,12 @@ func Validate(kind Kind, value string, now time.Time) []Problem {
 		}
 	case PEM:
 		return validatePEM(value, now)
+	case TOML:
+		return validateTOML(value)
+	case HCL:
+		return validateHCL(value)
+	case JWT:
+		return validateJWT(value, now)
 	case XML:
 		dec := xml.NewDecoder(strings.NewReader(value))
 		depth, roots := 0, 0
@@ -214,8 +244,14 @@ func validatePEM(value string, now time.Time) []Problem {
 // audit trail, and a label saying what was rendered ("" = shown as is):
 //   - PEM certificates: subject, issuer, validity, SANs, fingerprint;
 //     private keys only by type and fingerprint (no key material);
+//   - JWTs: header and claims (times readable), not the signature;
 //   - base64 that decodes to text (or to PEM) is shown decoded.
 func Describe(value string) (string, string) {
+	if t := strings.TrimSpace(value); isJWT(t) {
+		if text, ok := describeJWT(t); ok {
+			return text, "JWT claims"
+		}
+	}
 	if strings.Contains(value, "-----BEGIN ") {
 		if text, ok := describePEM(value); ok {
 			return text, "certificate summary"
