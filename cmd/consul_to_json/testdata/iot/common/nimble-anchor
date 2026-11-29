@@ -1,0 +1,15 @@
+{PATH}/nimble-anchor/job_enabled                                    = false
+{PATH}/nimble-anchor/group_count                                    = 1
+
+
+{PATH}/nimble-anchor/service/name                                   = nimble-anchor
+
+{PATH}/nimble-anchor/service/resources/mem                          = 128
+
+{PATH}/nimble-anchor/service/gunicorn/threads                       = 1
+{PATH}/nimble-anchor/service/gunicorn/workers                       = 1
+
+{PATH}/nimble-anchor/service/nimble-anchor/hosts        = #includeConsulKey {PATH}/services/postgres/hosts
+{PATH}/nimble-anchor/service/nimble-anchor/db_name      = acme-iot-tt-incoming-{ENV}
+{PATH}/nimble-anchor/service/nimble-anchor/port         = 5432
+{PATH}/nimble-anchor/service/nimble-anchor/vault_path   = #vaultPath acme/iot/{ENV}/nimble-anchor

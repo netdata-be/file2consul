@@ -1,0 +1,49 @@
+{PATH}/velvet-cinder/job_enabled                                    = true
+
+{PATH}/velvet-cinder/vault_path                                     = #vaultPath acme/iot/{ENV}/velvet-cinder
+
+{PATH}/velvet-cinder/service/image/name                             = #includeConsulKey customers/acme/iot/acme-iot-velvet-cinder/{ENV}/image_name
+{PATH}/velvet-cinder/service/image/registry                         = #includeConsulKey customers/acme/iot/acme-iot-velvet-cinder/{ENV}/image_registry
+{PATH}/velvet-cinder/service/image/tag                              = #includeConsulKey customers/acme/iot/acme-iot-velvet-cinder/{ENV}/image_tag
+
+{PATH}/velvet-cinder/service/name                                   = velvet-cinder
+{PATH}/velvet-cinder/service/path                                   = /uas/archiver/v1
+
+
+{PATH}/velvet-cinder/service/dusky-cinder                               = #includeConsulKey {PATH}/services/dusky-cinder
+
+{PATH}/velvet-cinder/group_count                                    = 1
+
+{PATH}/velvet-cinder/service/resources/mem                          = 400
+
+{PATH}/velvet-cinder/service/entrypoints                            = http-uat
+{PATH}/velvet-cinder/service/hostname                               = iot-a.city.example.org
+{PATH}/velvet-cinder/service/tls                                    = false
+
+{PATH}/velvet-cinder/service/gunicorn/threads                       = 2
+{PATH}/velvet-cinder/service/gunicorn/workers                       = 1
+
+{PATH}/velvet-cinder/service/xenial-juniper/enabled                           = 1
+{PATH}/velvet-cinder/service/xenial-juniper/url                               = http://acme.logs.service.acmenomad.consul/xenial-juniper/api/v1/push
+
+{PATH}/velvet-cinder/service/otlp_endpoint                          = http://alloy-otel-http.service.consul:80/v1/traces
+{PATH}/velvet-cinder/service/otlp_export_enabled                    = 0
+
+{PATH}/velvet-cinder/service/service_name                           = uas_archiver_uat
+{PATH}/velvet-cinder/service/archiver/binding                       = Subscription.UasObserved.#
+{PATH}/velvet-cinder/service/archiver/uas_observations_retention_days              = 40
+{PATH}/velvet-cinder/service/archiver/uas_observations_retention_days_md5_checksum = e6ec394c05bcd3b98fda0ed887e4b8d7
+{PATH}/velvet-cinder/service/vault_role                             = #includeConsulKey {PATH}/services/vault_role
+{PATH}/velvet-cinder/service/vault_url                              = #includeConsulKey {PATH}/services/vault_url
+{PATH}/velvet-cinder/service/oauth                                  = #includeConsulKey {PATH}/services/auth
+{PATH}/velvet-cinder/service/timescale_enabled                      = 1
+{PATH}/velvet-cinder/service/postgres/hosts                         = #includeConsulKey {PATH}/services/postgres/hosts
+{PATH}/velvet-cinder/service/postgres/vault_path                    = #vaultPath acme/iot/{ENV}/velvet-cinder/postgres
+{PATH}/velvet-cinder/service/postgres/db_name                       = acme-iot-uas-{ENV}
+
+{PATH}/velvet-cinder/service/oauth/allowed_issuers                  = https://iot-a.city.example.org/auth/realms/iot
+{PATH}/velvet-cinder/service/oauth/client_id                        = acme-iot-uas-archiver
+{PATH}/velvet-cinder/service/oauth/redirect_uri                     = https://iot-a.city.example.org/uas/archiver/v1/auth/authorize
+{PATH}/velvet-cinder/service/oauth/vault_path                       = #vaultPath acme/iot/{ENV}/velvet-cinder/oauth
+{PATH}/velvet-cinder/service/frontend_url                           = https://iot-a.city.example.org/drones
+{PATH}/velvet-cinder/service/session_cookie_domain                  = iot-a.city.example.org

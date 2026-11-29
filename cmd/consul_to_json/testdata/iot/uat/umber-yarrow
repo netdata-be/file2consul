@@ -1,0 +1,2 @@
+{PATH}/umber-yarrow/service/xenial-juniper/enabled                           = 1
+{PATH}/umber-yarrow/service/xenial-juniper/url                               = http://acme.logs.service.acmenomad.consul/xenial-juniper/api/v1/push

@@ -1,0 +1,11 @@
+{PATH}/ember-cinder/job_enabled                                    = false
+{PATH}/ember-cinder/group_count                                    = 1
+
+{PATH}/ember-cinder/service/name                                   = ember-cinder
+
+{PATH}/ember-cinder/service/resources/mem                          = 128
+
+{PATH}/ember-cinder/service/ember-cinder/hosts        = #includeConsulKey {PATH}/services/postgres/hosts
+{PATH}/ember-cinder/service/ember-cinder/db_name      = acme-iot-metrics-{ENV}
+{PATH}/ember-cinder/service/ember-cinder/port         = 5432
+{PATH}/ember-cinder/service/ember-cinder/vault_path   = #vaultPath acme/iot/{ENV}/ember-cinder

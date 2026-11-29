@@ -1,0 +1,68 @@
+{
+  "L4676": {
+    "parent_group": "L4676",
+    "groups": {
+      "FLUX Management": {
+        "attributes": {
+          "directory-groups": ["4676:flux-manager"]
+        },
+        "idp_group_mapper": {
+          "idp_alias": "idpx",
+          "claims": [
+            {
+              "key": "groups",
+              "value": "(131673f5-6527-480c-aac0-e91bc306bbdc|GRP-L4676-ROLE-X-IOT-FLUX-MANAGE_FLAT)"
+            }
+          ]
+        }
+      },
+      "FLUX Monitoring": {
+        "attributes": {
+          "directory-groups": ["4676:flux-monitor"]
+        },
+        "idp_group_mapper": {
+          "idp_alias": "idpx",
+          "claims": [
+            {
+              "key": "groups",
+              "value": "(8e030d8e-12ef-4347-ac65-cc7b5a5ac165|GRP-L4676-ROLE-X-IOT-FLUX-MONITORING_FLAT)"
+            }
+          ]
+        }
+      }
+    }
+  },
+  "LXYZ": {
+    "parent_group": "LXYZ",
+    "groups": {
+      "FLUX Management": {
+        "attributes": {
+          "directory-groups": ["lxyz-manager", "lxyz-flux-manager"]
+        },
+        "idp_group_mapper": {
+          "idp_alias": "idpx",
+          "claims": [
+            {
+              "key": "groups",
+              "value": "(ca9ec868-d35f-4cfa-a16b-372729d24d35|GRP-L4676-ROLE-X-IOT-FLUX-GLOBAL_MANAGE_FLAT)"
+            }
+          ]
+        }
+      },
+      "FLUX Monitoring": {
+        "attributes": {
+          "directory-groups": ["lxyz-flux-monitor"]
+        },
+        "idp_group_mapper": {
+          "idp_alias": "idpx",
+          "claims": [
+            {
+              "key": "groups",
+              "value": "(128e4574-85b5-4471-a3fe-86dca7ea06a5|GRP-L4676-ROLE-X-IOT-FLUX-SUPPORT_FLAT)"
+            }
+          ]
+        }
+      }
+    }
+  }
+}

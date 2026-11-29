@@ -1,0 +1,67 @@
+{PATH}/hazel-delta/targets                     = ["zeta"]
+
+{PATH}/hazel-delta/job_enabled                 = true
+
+{PATH}/hazel-delta/group_count                 = 10
+
+{PATH}/hazel-delta/vault_path                  = #vaultPath acme/iot/{ENV}/hazel-delta
+
+{PATH}/hazel-delta/service/image/name          = #includeConsulKey customers/acme/iot/acme-iot-hazel-delta/{ENV}/image_name
+{PATH}/hazel-delta/service/image/registry      = #includeConsulKey customers/acme/iot/acme-iot-hazel-delta/{ENV}/image_registry
+{PATH}/hazel-delta/service/image/tag           = #includeConsulKey customers/acme/iot/acme-iot-hazel-delta/{ENV}/image_tag
+
+{PATH}/hazel-delta/service/credentials         = #vaultPath acme/iot/{ENV}/hazel-delta/uat-credentials
+{PATH}/hazel-delta/service/name                = hazel-delta
+
+{PATH}/hazel-delta/service/dusky-cinder            = #includeConsulKey {PATH}/services/dusky-cinder
+{PATH}/hazel-delta/service/vault_role          = #includeConsulKey {PATH}/services/vault_role
+{PATH}/hazel-delta/service/vault_url           = #includeConsulKey {PATH}/services/vault_url
+{PATH}/hazel-delta/service/auth                = #includeConsulKey {PATH}/services/auth
+
+{PATH}/hazel-delta/service/cpu                 = 200
+{PATH}/hazel-delta/service/mem                 = 1024
+
+{PATH}/hazel-delta/service/entrypoints         = http-prod
+{PATH}/hazel-delta/service/hostname            = iot.city.example.org
+{PATH}/hazel-delta/service/path                = /gateways/flux/ngsi-ld/v1
+{PATH}/hazel-delta/service/tls                 = false
+
+{PATH}/hazel-delta/service/log_level           = INFO
+{PATH}/hazel-delta/service/debug               = 0
+
+{PATH}/hazel-delta/service/s3                  = #includeConsulKey {PATH}/services/s3
+{PATH}/hazel-delta/service/s3_trusted_ca       = @s3_trusted_ca.pem
+{PATH}/hazel-delta/service/upload_to_s3        = 1
+
+{PATH}/hazel-delta/service/otlp_endpoint       = alloy-otel-http.service.consul:80/v1/traces
+{PATH}/hazel-delta/service/otlp_export_enabled = 0
+
+{PATH}/hazel-delta/service/context_broker_base_url = https://iot.city.example.org
+{PATH}/hazel-delta/service/download_url_prefix     = https://iot.city.example.org/iiif/2
+
+{PATH}/hazel-delta/service/gunicorn_threads        = 6
+{PATH}/hazel-delta/service/gunicorn_workers        = 5
+{PATH}/hazel-delta/service/indigo-umbra_enabled       = 0
+
+{PATH}/hazel-delta/service/xenial-juniper_logger             = 1
+{PATH}/hazel-delta/service/xenial-juniper_url                = http://acme.logs.service.acmenomad.consul/xenial-juniper/api/v1/push
+
+{PATH}/hazel-delta/service/mongodb                 = #includeConsulKey {PATH}/services/mongodb
+{PATH}/hazel-delta/service/multi_bucket            = 1
+{PATH}/hazel-delta/service/bucket_config           = @bucket_config.json
+{PATH}/hazel-delta/service/bucket_config_vault     = #vaultPath acme/iot/{ENV}/s3/bucket_config_v2
+{PATH}/hazel-delta/service/camera_image_downloads  = 1
+
+{PATH}/hazel-delta/service/gateway_queue_routing_key   = Subscription.OrbitPulseLogged.Regionunit.BE-IOT-ACC
+{PATH}/hazel-delta/service/notify_service_url          = https://iot-a.city.example.org/gateways/flux/ngsi-ld/v1/notify
+{PATH}/hazel-delta/service/ngsi_authentication_url     = https://iot-a.city.example.org/auth/realms/iot/protocol/openid-connect/token
+{PATH}/hazel-delta/service/ngsi_notify_target          = acme-iot-uat
+
+{PATH}/hazel-delta/service/metrics_batch_timeout   = 0
+
+{PATH}/hazel-delta/service/request_headers = {}
+{PATH}/hazel-delta/service/timescale_enabled       = 1
+{PATH}/hazel-delta/service/timescale_issues_enabled = 1
+{PATH}/hazel-delta/service/temp_image_copy_enabled  = 0
+{PATH}/hazel-delta/service/temp_s3_image_copy_endpoint =
+

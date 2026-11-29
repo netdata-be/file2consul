@@ -1,0 +1,914 @@
+{
+    "bindings": {
+        "iot-data": {
+            "vhost": "acme-iot-prod",
+            "bindings": [
+                {
+                    "queue": "example-zone-acc",
+                    "routingKey": "Subscription.OrbitPulseLogged.Regionunit.XX-4919-ZONE"
+                },
+                {
+                    "queue": "example-zone-prod",
+                    "routingKey": "Subscription.OrbitPulseLogged.Regionunit.XX-4919-ZONE"
+                },
+                {
+                    "queue": "portal-prod",
+                    "routingKey": "Subscription.OrbitPulseLogged.Regionunit.XX-5841"
+                },
+                {
+                    "queue": "portal-prod",
+                    "routingKey": "Subscription.OrbitPulseLogged.Regionunit.XX-3574"
+                },
+                {
+                    "queue": "portal-prod",
+                    "routingKey": "Subscription.OrbitPulseLogged.Regionunit.XX-1739"
+                },
+                {
+                    "queue": "portal-prod",
+                    "routingKey": "Subscription.OrbitPulseLogged.Regionunit.XX-4919"
+                },
+                {
+                    "queue": "portal-prod",
+                    "routingKey": "Subscription.OrbitPulseLogged.Regionunit.XX-7194"
+                },
+                {
+                    "queue": "portal-prod",
+                    "routingKey": "Subscription.OrbitPulseLogged.Regionunit.XX-9680"
+                },
+                {
+                    "queue": "portal-prod",
+                    "routingKey": "Subscription.OrbitPulseLogged.Regionunit.XX-2439"
+                },
+                {
+                    "queue": "portal-prod",
+                    "routingKey": "Subscription.OrbitPulseLogged.Regionunit.XX-7965"
+                },
+                {
+                    "queue": "portal-prod",
+                    "routingKey": "Subscription.OrbitPulseLogged.Regionunit.XX-1076"
+                },
+                {
+                    "queue": "portal-prod",
+                    "routingKey": "Subscription.OrbitPulseLogged.Regionunit.XX-1867"
+                },
+                {
+                    "queue": "portal-prod",
+                    "routingKey": "Subscription.OrbitPulseLogged.Regionunit.XX-4958"
+                },
+                {
+                    "queue": "portal-prod",
+                    "routingKey": "Subscription.OrbitPulseLogged.Regionunit.XX-8219"
+                },
+                {
+                    "queue": "portal-prod",
+                    "routingKey": "Subscription.OrbitPulseLogged.Regionunit.XX-1097"
+                },
+                {
+                    "queue": "portal-prod",
+                    "routingKey": "Subscription.OrbitPulseLogged.Regionunit.XX-4896"
+                },
+                {
+                    "queue": "portal-prod",
+                    "routingKey": "Subscription.OrbitPulseLogged.Regionunit.XX-7411"
+                },
+                {
+                    "queue": "portal-prod",
+                    "routingKey": "Subscription.OrbitPulseLogged.Regionunit.XX-8159"
+                },
+                {
+                    "queue": "portal-prod",
+                    "routingKey": "Subscription.OrbitPulseLogged.Regionunit.XX-1010"
+                },
+                {
+                    "queue": "portal-prod",
+                    "routingKey": "Subscription.OrbitPulseLogged.Regionunit.XX-9049"
+                },
+                {
+                    "queue": "portal-prod",
+                    "routingKey": "Subscription.OrbitPulseLogged.Regionunit.XX-5771"
+                },
+                {
+                    "queue": "portal-prod",
+                    "routingKey": "Subscription.OrbitPulseLogged.Regionunit.XX-4569"
+                },
+                {
+                    "queue": "portal-prod",
+                    "routingKey": "Subscription.OrbitPulseLogged.Regionunit.XX-1681"
+                },
+                {
+                    "queue": "portal-prod",
+                    "routingKey": "Subscription.OrbitPulseLogged.Regionunit.XX-8768"
+                },
+                {
+                    "queue": "portal-prod",
+                    "routingKey": "Subscription.OrbitPulseLogged.Regionunit.XX-4607"
+                },
+                {
+                    "queue": "portal-prod",
+                    "routingKey": "Subscription.OrbitPulseLogged.Regionunit.XX-9272"
+                },
+                {
+                    "queue": "portal-prod",
+                    "routingKey": "Subscription.OrbitPulseLogged.Regionunit.XX-3601"
+                },
+                {
+                    "queue": "portal-prod",
+                    "routingKey": "Subscription.OrbitPulseLogged.Regionunit.XX-6491"
+                },
+                {
+                    "queue": "portal-prod",
+                    "routingKey": "Subscription.OrbitPulseLogged.Regionunit.XX-2532"
+                },
+                {
+                    "queue": "portal-prod",
+                    "routingKey": "Subscription.OrbitPulseLogged.Regionunit.XX-7474"
+                },
+                {
+                    "queue": "portal-prod",
+                    "routingKey": "Subscription.OrbitPulseLogged.Regionunit.XX-5570"
+                },
+                {
+                    "queue": "portal-prod",
+                    "routingKey": "Subscription.OrbitPulseLogged.Regionunit.XX-5532"
+                },
+                {
+                    "queue": "portal-prod",
+                    "routingKey": "Subscription.OrbitPulseLogged.Regionunit.XX-5462"
+                },
+                {
+                    "queue": "portal-prod",
+                    "routingKey": "Subscription.OrbitPulseLogged.Regionunit.XX-1306"
+                },
+                {
+                    "queue": "portal-prod",
+                    "routingKey": "Subscription.OrbitPulseLogged.Regionunit.XX-6235"
+                },
+                {
+                    "queue": "portal-prod",
+                    "routingKey": "Subscription.OrbitPulseLogged.Regionunit.XX-1930"
+                },
+                {
+                    "queue": "portal-prod",
+                    "routingKey": "Subscription.OrbitPulseLogged.Regionunit.XX-9059"
+                },
+                {
+                    "queue": "portal-prod",
+                    "routingKey": "Subscription.OrbitPulseLogged.Regionunit.XX-6018"
+                },
+                {
+                    "queue": "portal-prod",
+                    "routingKey": "Subscription.OrbitPulseLogged.Regionunit.XX-7956"
+                },
+                {
+                    "queue": "portal-prod",
+                    "routingKey": "Subscription.OrbitPulseLogged.Regionunit.XX-1436"
+                },
+                {
+                    "queue": "portal-prod",
+                    "routingKey": "Subscription.OrbitPulseLogged.Regionunit.XX-2285"
+                },
+                {
+                    "queue": "portal-prod",
+                    "routingKey": "Subscription.OrbitPulseLogged.Regionunit.XX-8906"
+                },
+                {
+                    "queue": "portal-prod",
+                    "routingKey": "Subscription.OrbitPulseLogged.Regionunit.XX-3380"
+                },
+                {
+                    "queue": "portal-prod",
+                    "routingKey": "Subscription.OrbitPulseLogged.Regionunit.XX-4183"
+                },
+                {
+                    "queue": "portal-prod",
+                    "routingKey": "Subscription.OrbitPulseLogged.Regionunit.XX-1870"
+                },
+                {
+                    "queue": "portal-prod",
+                    "routingKey": "Subscription.OrbitPulseLogged.Regionunit.XX-8402"
+                },
+                {
+                    "queue": "portal-prod",
+                    "routingKey": "Subscription.OrbitPulseLogged.Regionunit.XX-9067"
+                },
+                {
+                    "queue": "portal-prod",
+                    "routingKey": "Subscription.OrbitPulseLogged.Regionunit.XX-3974"
+                },
+                {
+                    "queue": "portal-prod",
+                    "routingKey": "Subscription.OrbitPulseLogged.Regionunit.XX-7961"
+                },
+                {
+                    "queue": "portal-prod",
+                    "routingKey": "Subscription.OrbitPulseLogged.Regionunit.XX-8068"
+                },
+                {
+                    "queue": "portal-prod",
+                    "routingKey": "Subscription.OrbitPulseLogged.Regionunit.XX-1614"
+                },
+                {
+                    "queue": "portal-prod",
+                    "routingKey": "Subscription.OrbitPulseLogged.Regionunit.XX-1383"
+                },
+                {
+                    "queue": "portal-prod",
+                    "routingKey": "Subscription.OrbitPulseLogged.Regionunit.XX-8108"
+                },
+                {
+                    "queue": "portal-prod",
+                    "routingKey": "Subscription.OrbitPulseLogged.Regionunit.XX-6689"
+                },
+                {
+                    "queue": "portal-prod",
+                    "routingKey": "Subscription.OrbitPulseLogged.Regionunit.XX-1796"
+                },
+                {
+                    "queue": "portal-prod",
+                    "routingKey": "Subscription.OrbitPulseLogged.Regionunit.XX-1387"
+                },
+                {
+                    "queue": "portal-prod",
+                    "routingKey": "Subscription.OrbitPulseLogged.Regionunit.XX-3211"
+                },
+                {
+                    "queue": "portal-prod",
+                    "routingKey": "Subscription.OrbitPulseLogged.Regionunit.XX-5462"
+                },
+                {
+                    "queue": "portal-prod",
+                    "routingKey": "Subscription.OrbitPulseLogged.Regionunit.XX-4441"
+                },
+                {
+                    "queue": "portal-prod",
+                    "routingKey": "Subscription.OrbitPulseLogged.Regionunit.XX-1374"
+                },
+                {
+                    "queue": "portal-prod",
+                    "routingKey": "Subscription.OrbitPulseLogged.Regionunit.XX-3605"
+                },
+                {
+                    "queue": "portal-prod",
+                    "routingKey": "Subscription.OrbitPulseLogged.Regionunit.XX-9445"
+                },
+                {
+                    "queue": "portal-prod",
+                    "routingKey": "Subscription.OrbitPulseLogged.Regionunit.XX-8614"
+                },
+                {
+                    "queue": "portal-prod",
+                    "routingKey": "Subscription.OrbitPulseLogged.Regionunit.XX-4667"
+                },
+                {
+                    "queue": "portal-prod",
+                    "routingKey": "Subscription.OrbitPulseLogged.Regionunit.XX-4241"
+                },
+                {
+                    "queue": "portal-prod",
+                    "routingKey": "Subscription.OrbitPulseLogged.Regionunit.XX-5960"
+                },
+                {
+                    "queue": "portal-prod",
+                    "routingKey": "Subscription.OrbitPulseLogged.Regionunit.XX-6416"
+                },
+                {
+                    "queue": "portal-prod",
+                    "routingKey": "Subscription.OrbitPulseLogged.Regionunit.XX-9218"
+                },
+                {
+                    "queue": "portal-prod",
+                    "routingKey": "Subscription.OrbitPulseLogged.Regionunit.XX-1273"
+                },
+                {
+                    "queue": "portal-prod",
+                    "routingKey": "Subscription.OrbitPulseLogged.Regionunit.XX-7468"
+                },
+                {
+                    "queue": "portal-prod",
+                    "routingKey": "Subscription.OrbitPulseLogged.Regionunit.XX-5595"
+                },
+                {
+                    "queue": "portal-prod",
+                    "routingKey": "Subscription.OrbitPulseLogged.Regionunit.XX-1199"
+                },
+                {
+                    "queue": "portal-prod",
+                    "routingKey": "Subscription.OrbitPulseLogged.Regionunit.XX-4532"
+                },
+                {
+                    "queue": "acme-iot-zephyr-kiln-prod",
+                    "routingKey": "Subscription.OrbitPulseLogged.Regionunit.#"
+                },
+                {
+                    "queue": "acme-iot-xenial-umbra-acme-prod",
+                    "routingKey": "Subscription.Trackhub.Regionunit.#"
+                }
+            ]
+        },
+        "portal-prod-dlx": {
+            "vhost": "acme-iot-prod",
+            "bindings": [
+                {
+                    "queue": "portal-prod-dlq",
+                    "routingKey": "#"
+                }
+            ]
+        },
+        "iot-metrics-dlx": {
+            "vhost": "acme-iot-prod",
+            "bindings": [
+                {
+                    "queue": "iot-metrics-dlq",
+                    "routingKey": "#"
+                }
+            ]
+        },
+        "iot-ngsi-ld-dlx": {
+            "vhost": "acme-iot-prod",
+            "bindings": [
+                {
+                    "queue": "iot-indigo-nectar-ngsi-ld-dlq",
+                    "routingKey": "#"
+                }
+            ]
+        },
+        "iot-tt-data-backlog": {
+            "vhost": "acme-iot-prod",
+            "bindings": [
+                {
+                    "queue": "acme-iot-jade-cinder-prod-backlog",
+                    "routingKey": "#"
+                }
+            ]
+        },
+        "iot-tt-data-dlx": {
+            "vhost": "acme-iot-prod",
+            "bindings": [
+                {
+                    "queue": "acme-iot-jade-cinder-prod-dlq",
+                    "routingKey": "#"
+                }
+            ]
+        },
+        "iot-tt-metrics-dlx": {
+            "vhost": "acme-iot-prod",
+            "bindings": [
+                {
+                    "queue": "iot-tt-metrics-dlq",
+                    "routingKey": "#"
+                }
+            ]
+        },
+        "ext-prod-tt-forwarder": {
+            "vhost": "acme-iot-prod",
+            "bindings": [
+                {
+                    "queue": "acme-iot-jade-cinder-prod-fastlane",
+                    "routingKey": ""
+                }
+            ]
+        },
+        "acme-iot-umber-lantern-history-dlx": {
+            "vhost": "acme-iot-prod",
+            "bindings": [
+                {
+                    "queue": "acme-iot-umber-lantern-history-dlq",
+                    "routingKey": "#"
+                }
+            ]
+        },
+        "acme-iot-nimble-meadow-prod-dlx": {
+            "vhost": "acme-iot-prod",
+            "bindings": [
+                {
+                    "queue": "acme-iot-nimble-meadow-prod-dlq",
+                    "routingKey": "#"
+                }
+            ]
+        },
+        "acme-iot-lunar-summit-prod-dlx": {
+            "vhost": "acme-iot-prod",
+            "bindings": [
+                {
+                    "queue": "acme-iot-lunar-summit-prod-dlq",
+                    "routingKey": "#"
+                }
+            ]
+        },
+        "acme-iot-hazel-delta-prod-dlx": {
+            "vhost": "acme-iot-prod",
+            "bindings": [
+                {
+                    "queue": "acme-iot-hazel-delta-prod-dlq",
+                    "routingKey": "#"
+                }
+            ]
+        },
+        "example-zone-acc-dlx": {
+            "vhost": "acme-iot-prod",
+            "bindings": [
+                {
+                    "queue": "example-zone-acc-dlq",
+                    "routingKey": "#"
+                }
+            ]
+        },
+        "example-zone-prod-dlx": {
+            "vhost": "acme-iot-prod",
+            "bindings": [
+                {
+                    "queue": "example-zone-prod-dlq",
+                    "routingKey": "#"
+                }
+            ]
+        },
+        "example-mv-prod-dlx": {
+            "vhost": "acme-iot-prod",
+            "bindings": [
+                {
+                    "queue": "example-mv-prod-dlq",
+                    "routingKey": "#"
+                }
+            ]
+        },
+        "acme-iot-zephyr-kiln-prod-dlx": {
+            "vhost": "acme-iot-prod",
+            "bindings": [
+                {
+                    "queue": "acme-iot-zephyr-kiln-prod-dlq",
+                    "routingKey": "#"
+                }
+            ]
+        },
+        "acme-iot-xenial-umbra-zeta-prod-dlx": {
+            "vhost": "acme-iot-prod",
+            "bindings": [
+                {
+                    "queue": "acme-iot-xenial-umbra-zeta-prod-dlq",
+                    "routingKey": "#"
+                }
+            ]
+        },
+        "acme-iot-xenial-umbra-acme-prod-dlx": {
+            "vhost": "acme-iot-prod",
+            "bindings": [
+                {
+                    "queue": "acme-iot-xenial-umbra-acme-prod-dlq",
+                    "routingKey": "#"
+                }
+            ]
+        },
+        "acme-iot-opal-wharf-prod-dlx": {
+            "vhost": "acme-iot-prod",
+            "bindings": [
+                {
+                    "queue": "acme-iot-opal-wharf-prod-dlq",
+                    "routingKey": "#"
+                }
+            ]
+        },
+        "acme-iot-lunar-falcon-prod-dlx": {
+            "vhost": "acme-iot-prod",
+            "bindings": [
+                {
+                    "queue": "acme-iot-lunar-falcon-prod-dlq",
+                    "routingKey": "#"
+                }
+            ]
+        },
+        "acme-iot-hazel-delta-zeta-prod-dlx": {
+            "vhost": "acme-iot-prod",
+            "bindings": [
+                {
+                    "queue": "acme-iot-hazel-delta-zeta-prod-dlq",
+                    "routingKey": "#"
+                }
+            ]
+        }
+    },
+    "queues": [
+        {
+            "name": "example-zone-acc",
+            "type": "quorum",
+            "vhost": "acme-iot-prod",
+            "durable": true,
+            "arguments": {
+                "x-queue-type": "quorum"
+            }
+        },
+        {
+            "name": "example-zone-acc-dlq",
+            "type": "quorum",
+            "vhost": "acme-iot-prod",
+            "durable": true,
+            "arguments": {
+                "x-queue-type": "quorum"
+            }
+        },
+        {
+            "name": "example-zone-prod",
+            "type": "quorum",
+            "vhost": "acme-iot-prod",
+            "durable": true,
+            "arguments": {
+                "x-queue-type": "quorum"
+            }
+        },
+        {
+            "name": "example-zone-prod-dlq",
+            "type": "quorum",
+            "vhost": "acme-iot-prod",
+            "durable": true,
+            "arguments": {
+                "x-queue-type": "quorum"
+            }
+        },
+        {
+            "name": "example-mv-prod",
+            "type": "quorum",
+            "vhost": "acme-iot-prod",
+            "durable": true,
+            "arguments": {
+                "x-queue-type": "quorum"
+            }
+        },
+        {
+            "name": "example-mv-prod-dlq",
+            "type": "quorum",
+            "vhost": "acme-iot-prod",
+            "durable": true,
+            "arguments": {
+                "x-queue-type": "quorum"
+            }
+        },
+        {
+            "name": "portal-prod",
+            "type": "quorum",
+            "vhost": "acme-iot-prod",
+            "durable": true,
+            "arguments": {
+                "x-queue-type": "quorum"
+            }
+        },
+        {
+            "name": "portal-prod-dlq",
+            "type": "quorum",
+            "vhost": "acme-iot-prod",
+            "durable": true,
+            "arguments": {
+                "x-queue-type": "quorum"
+            }
+        },
+        {
+            "name": "iot-indigo-nectar-ngsi-ld-dlq",
+            "type": "quorum",
+            "vhost": "acme-iot-prod",
+            "durable": true,
+            "arguments": {
+                "x-queue-type": "quorum"
+            }
+        },
+        {
+            "name": "iot-data-errors",
+            "type": "quorum",
+            "vhost": "acme-iot-prod",
+            "durable": true,
+            "arguments": {
+                "x-queue-type": "quorum"
+            }
+        },
+        {
+            "name": "iot-metrics",
+            "type": "quorum",
+            "vhost": "acme-iot-prod",
+            "durable": true,
+            "arguments": {
+                "x-queue-type": "quorum"
+            }
+        },
+        {
+            "name": "iot-metrics-dlq",
+            "type": "quorum",
+            "vhost": "acme-iot-prod",
+            "durable": true,
+            "arguments": {
+                "x-queue-type": "quorum"
+            }
+        },
+        {
+            "name": "iot-tt-metrics",
+            "type": "quorum",
+            "vhost": "acme-iot-prod",
+            "durable": true,
+            "arguments": {
+                "x-queue-type": "quorum"
+            }
+        },
+        {
+            "name": "iot-tt-metrics-dlq",
+            "type": "quorum",
+            "vhost": "acme-iot-prod",
+            "durable": true,
+            "arguments": {
+                "x-queue-type": "quorum"
+            }
+        },
+        {
+            "name": "acme-iot-umber-lantern-history",
+            "type": "quorum",
+            "vhost": "acme-iot-prod",
+            "durable": true,
+            "arguments": {
+                "x-queue-type": "quorum",
+                "x-dead-letter-exchange": "acme-iot-umber-lantern-history-dlx"
+            }
+        },
+        {
+            "name": "acme-iot-umber-lantern-history-dlq",
+            "type": "quorum",
+            "vhost": "acme-iot-prod",
+            "durable": true,
+            "arguments": {
+                "x-queue-type": "quorum"
+            }
+        },
+        {
+            "name": "acme-iot-zephyr-kiln-prod-dlq",
+            "type": "quorum",
+            "vhost": "acme-iot-prod",
+            "durable": true,
+            "arguments": {
+                "x-queue-type": "quorum"
+            }
+        },
+        {
+            "name": "acme-iot-nimble-meadow-prod-backlog",
+            "type": "quorum",
+            "vhost": "acme-iot-prod",
+            "durable": true,
+            "arguments": {
+                "x-queue-type": "quorum"
+            }
+        },
+        {
+            "name": "acme-iot-nimble-meadow-prod-dlq",
+            "type": "quorum",
+            "vhost": "acme-iot-prod",
+            "durable": true,
+            "arguments": {
+                "x-queue-type": "quorum"
+            }
+        },
+        {
+            "name": "acme-iot-lunar-summit-prod-dlq",
+            "type": "quorum",
+            "vhost": "acme-iot-prod",
+            "durable": true,
+            "arguments": {
+                "x-queue-type": "quorum"
+            }
+        },
+        {
+            "name": "acme-iot-hazel-delta-prod-dlq",
+            "type": "quorum",
+            "vhost": "acme-iot-prod",
+            "durable": true,
+            "arguments": {
+                "x-queue-type": "quorum"
+            }
+        },
+        {
+            "name": "acme-iot-xenial-umbra-zeta-prod",
+            "type": "quorum",
+            "vhost": "acme-iot-prod",
+            "durable": true,
+            "arguments": {
+                "x-queue-type": "quorum"
+            }
+        },
+        {
+            "name": "acme-iot-xenial-umbra-acme-prod",
+            "type": "quorum",
+            "vhost": "acme-iot-prod",
+            "durable": true,
+            "arguments": {
+                "x-queue-type": "quorum"
+            }
+        },
+        {
+            "name": "acme-iot-jade-cinder-prod-backlog",
+            "type": "quorum",
+            "vhost": "acme-iot-prod",
+            "durable": true,
+            "arguments": {
+                "x-queue-type": "quorum"
+            }
+        },
+        {
+            "name": "acme-iot-jade-cinder-prod-dlq",
+            "type": "quorum",
+            "vhost": "acme-iot-prod",
+            "durable": true,
+            "arguments": {
+                "x-queue-type": "quorum"
+            }
+        },
+        {
+            "name": "acme-iot-xenial-umbra-zeta-prod-dlq",
+            "type": "quorum",
+            "vhost": "acme-iot-prod",
+            "durable": true,
+            "arguments": {
+                "x-queue-type": "quorum"
+            }
+        },
+        {
+            "name": "acme-iot-xenial-umbra-acme-prod-dlq",
+            "type": "quorum",
+            "vhost": "acme-iot-prod",
+            "durable": true,
+            "arguments": {
+                "x-queue-type": "quorum"
+            }
+        },
+        {
+            "name": "acme-iot-opal-wharf-prod-dlq",
+            "type": "quorum",
+            "vhost": "acme-iot-prod",
+            "durable": true,
+            "arguments": {
+                "x-queue-type": "quorum"
+            }
+        },
+        {
+            "name": "acme-iot-lunar-falcon-prod-dlq",
+            "type": "quorum",
+            "vhost": "acme-iot-prod",
+            "durable": true,
+            "arguments": {
+                "x-queue-type": "quorum"
+            }
+        },
+        {
+            "name": "acme-iot-hazel-delta-zeta-prod-dlq",
+            "type": "quorum",
+            "vhost": "acme-iot-prod",
+            "durable": true,
+            "arguments": {
+                "x-queue-type": "quorum"
+            }
+        }
+    ],
+    "exchanges": [
+        {
+            "name": "portal-prod",
+            "type": "topic",
+            "vhost": "acme-iot-prod",
+            "durable": true
+        },
+        {
+            "name": "portal-prod-dlx",
+            "type": "topic",
+            "vhost": "acme-iot-prod",
+            "durable": true
+        },
+        {
+            "name": "iot-data",
+            "type": "topic",
+            "vhost": "acme-iot-prod",
+            "durable": true
+        },
+        {
+            "name": "iot-data-raw",
+            "type": "topic",
+            "vhost": "acme-iot-prod",
+            "durable": true
+        },
+        {
+            "name": "iot-metrics-dlx",
+            "type": "topic",
+            "vhost": "acme-iot-prod",
+            "durable": true
+        },
+        {
+            "name": "iot-ngsi-ld",
+            "type": "topic",
+            "vhost": "acme-iot-prod",
+            "durable": true
+        },
+        {
+            "name": "iot-ngsi-ld-dlx",
+            "type": "topic",
+            "vhost": "acme-iot-prod",
+            "durable": true
+        },
+        {
+            "name": "iot-tt-data",
+            "type": "topic",
+            "vhost": "acme-iot-prod",
+            "durable": true
+        },
+        {
+            "name": "iot-tt-data-backlog",
+            "type": "topic",
+            "vhost": "acme-iot-prod",
+            "durable": true
+        },
+        {
+            "name": "iot-tt-data-dlx",
+            "type": "topic",
+            "vhost": "acme-iot-prod",
+            "durable": true
+        },
+        {
+            "name": "iot-tt-metrics-dlx",
+            "type": "topic",
+            "vhost": "acme-iot-prod",
+            "durable": true
+        },
+        {
+            "name": "ext-prod-tt-forwarder",
+            "type": "topic",
+            "vhost": "acme-iot-prod",
+            "durable": true
+        },
+        {
+            "name": "acme-iot-umber-lantern-history-dlx",
+            "type": "topic",
+            "vhost": "acme-iot-prod",
+            "durable": true
+        },
+        {
+            "name": "acme-iot-nimble-meadow-prod-dlx",
+            "type": "topic",
+            "vhost": "acme-iot-prod",
+            "durable": true
+        },
+        {
+            "name": "acme-iot-lunar-summit-prod-dlx",
+            "type": "topic",
+            "vhost": "acme-iot-prod",
+            "durable": true
+        },
+        {
+            "name": "acme-iot-hazel-delta-prod-dlx",
+            "type": "topic",
+            "vhost": "acme-iot-prod",
+            "durable": true
+        },
+        {
+            "name": "example-zone-acc-dlx",
+            "type": "topic",
+            "vhost": "acme-iot-prod",
+            "durable": true
+        },
+        {
+            "name": "example-zone-prod-dlx",
+            "type": "topic",
+            "vhost": "acme-iot-prod",
+            "durable": true
+        },
+        {
+            "name": "example-mv-prod-dlx",
+            "type": "topic",
+            "vhost": "acme-iot-prod",
+            "durable": true
+        },
+        {
+            "name": "acme-iot-zephyr-kiln-prod-dlx",
+            "type": "topic",
+            "vhost": "acme-iot-prod",
+            "durable": true
+        },
+        {
+            "name": "acme-iot-xenial-umbra-zeta-prod-dlx",
+            "type": "topic",
+            "vhost": "acme-iot-prod",
+            "durable": true
+        },
+        {
+            "name": "acme-iot-xenial-umbra-acme-prod-dlx",
+            "type": "topic",
+            "vhost": "acme-iot-prod",
+            "durable": true
+        },
+        {
+            "name": "acme-iot-opal-wharf-prod-dlx",
+            "type": "topic",
+            "vhost": "acme-iot-prod",
+            "durable": true
+        },
+        {
+            "name": "acme-iot-lunar-falcon-prod-dlx",
+            "type": "topic",
+            "vhost": "acme-iot-prod",
+            "durable": true
+        },
+        {
+            "name": "acme-iot-hazel-delta-zeta-prod-dlx",
+            "type": "topic",
+            "vhost": "acme-iot-prod",
+            "durable": true
+        }
+    ]
+}

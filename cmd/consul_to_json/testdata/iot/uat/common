@@ -1,0 +1,22 @@
+{PATH}/services/public_domain     = iot-a.city.example.org
+
+{PATH}/services/auth/allowed_issuers = https://iot-a.city.example.org/auth/realms/iot,http://vault.local.service.consul/v1/identity/oidc
+
+{PATH}/services/dusky-cinder/hostname = acme-iot-dusky-cinder-uat-ui.service.acmenomad.consul
+{PATH}/services/dusky-cinder/port     = 5675
+
+{PATH}/services/s3/bucket_name    = iot-data-t
+
+{PATH}/services/s3/endpoint       = s3-p-v.corp.example.internal
+
+{PATH}/services/outgoing_proxy/enabled    = true
+{PATH}/services/outgoing_proxy/http       = http://proxy-srv.corp.example.internal:8080/
+{PATH}/services/outgoing_proxy/https      = http://proxy-srv.corp.example.internal:8080/
+{PATH}/services/outgoing_proxy/exceptions = service.consul,service.acmenomad.consul,iot-a.city.example.org
+
+
+{PATH}/russet-harbor/address = http://acme.russet-harbor.nomadprod.example.net
+
+{PATH}/xenial-juniper/infra/address       = http://logs.service.acmenomad.consul
+{PATH}/xenial-juniper/application/address = http://logs.service.acmenomad.consul
+{PATH}/services/postgres/hosts  = pgsql-iot-uat-01.acmenomad.example.net,pgsql-iot-uat-02.acmenomad.example.net,pgsql-iot-uat-03.acmenomad.example.net

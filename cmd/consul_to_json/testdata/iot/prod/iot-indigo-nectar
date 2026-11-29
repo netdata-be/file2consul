@@ -1,0 +1,49 @@
+{path}/indigo-nectar/job_enabled                                    = true
+
+{path}/indigo-nectar/alerting/producers_low_rate/time_range         = 30m
+{path}/indigo-nectar/alerting/producers_low_rate/alert_after        = 60m
+
+{path}/indigo-nectar/group_count                                    = 3
+{path}/indigo-nectar/vault_path                                     = #vaultPath acme/iot/{ENV}/iot-indigo-nectar
+
+{path}/indigo-nectar/service/routing/entrypoints                    = http-{ENV}
+{path}/indigo-nectar/service/routing/hostname                       = iot.city.example.org
+{path}/indigo-nectar/service/routing/path                           = /context_broker/v1
+
+{path}/indigo-nectar/service/gateway_queue_prefix                   = iot-indigo-nectar
+{path}/indigo-nectar/service/ngsi_ld_routing_keys                   = ngsi-ld.v1.#
+
+{path}/indigo-nectar/service/image/registry                         = #includeConsulKey customers/acme/iot/acme-iot-indigo-nectar/{ENV}/image_registry
+{path}/indigo-nectar/service/image/name                             = #includeConsulKey customers/acme/iot/acme-iot-indigo-nectar/{ENV}/image_name
+{path}/indigo-nectar/service/image/tag                              = #includeConsulKey customers/acme/iot/acme-iot-indigo-nectar/{ENV}/image_tag
+
+{path}/indigo-nectar/service/resources/mem                          = 6144
+
+{path}/indigo-nectar/service/gunicorn/workers                       = 20
+{path}/indigo-nectar/service/gunicorn/threads                       = 2
+
+{path}/indigo-nectar/service/xenial-juniper/enabled                           = 1
+{path}/indigo-nectar/service/xenial-juniper/url                               = http://acme.logs.service.acmenomad.consul/xenial-juniper/api/v1/push
+
+{path}/indigo-nectar/service/vault_role                             = #includeConsulKey {PATH}/services/vault_role
+{path}/indigo-nectar/service/vault_url                              = #includeConsulKey {PATH}/services/vault_url
+{path}/indigo-nectar/service/auth                                   = #includeConsulKey {PATH}/services/auth
+
+{path}/indigo-nectar/service/dusky-cinder                               = #includeConsulKey {PATH}/services/dusky-cinder
+{path}/indigo-nectar/service/dusky-cinder/exchange_name                 = iot-ngsi-ld
+
+{path}/indigo-nectar/service/mongodb                                = #includeConsulKey {PATH}/services/mongodb
+
+{path}/indigo-nectar/service/service_name                           = context_broker_prod
+
+{path}/indigo-nectar/service/migration_replay_cutoff                = 2024-09-30T00:00:00+00:00
+{PATH}/indigo-nectar/service/postgres/hosts                        = #includeConsulKey {PATH}/services/postgres/hosts
+{PATH}/indigo-nectar/service/postgres/vault_path                   = #vaultPath acme/iot/{ENV}/iot-indigo-nectar/postgres
+{PATH}/indigo-nectar/service/postgres/db_name                      = acme-iot-flux-cache-{ENV}
+{PATH}/indigo-nectar/service/timescale_enabled                     = 1
+
+{PATH}/indigo-nectar/service/prefetch_count                        = 1
+{PATH}/indigo-nectar/service/history_transaction_queue_prefetch_count = 2
+{PATH}/indigo-nectar/service/patch_queue_prefetch_count            = 50
+{PATH}/indigo-nectar/service/postgres/pool_size                    = 5
+{PATH}/indigo-nectar/service/postgres/max_overflow                 = 0

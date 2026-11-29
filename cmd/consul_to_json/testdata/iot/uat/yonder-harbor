@@ -1,0 +1,20 @@
+{PATH}/yonder-harbor/group_count             = 1
+{PATH}/yonder-harbor/job_enabled             = true
+
+{PATH}/yonder-harbor/service/cpu             = 200
+{PATH}/yonder-harbor/service/mem             = 256
+
+{PATH}/yonder-harbor/service/image/name      = #includeConsulKey customers/acme/iot/acme-iot-yonder-harbor/{ENV}/image_name
+{PATH}/yonder-harbor/service/image/registry  = #includeConsulKey customers/acme/iot/acme-iot-yonder-harbor/{ENV}/image_registry
+{PATH}/yonder-harbor/service/image/tag       = #includeConsulKey customers/acme/iot/acme-iot-yonder-harbor/{ENV}/image_tag
+
+{PATH}/yonder-harbor/service/name            = yonder-harbor
+{PATH}/yonder-harbor/service/path            = /iot-portal
+{PATH}/yonder-harbor/service/tls             = false
+{PATH}/yonder-harbor/service/entrypoints     = http-uat
+{PATH}/yonder-harbor/service/hostname        = iot-a.city.example.org
+
+{PATH}/yonder-harbor/service/api_url         = https://iot-a.city.example.org/iot-opal-yarrow/v1
+
+{PATH}/yonder-harbor/service/mock_data       = false
+{PATH}/yonder-harbor/service/disable_auth    = false

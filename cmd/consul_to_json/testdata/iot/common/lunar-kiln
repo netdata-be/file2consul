@@ -1,0 +1,11 @@
+{PATH}/lunar-kiln/job_enabled              = false
+{PATH}/lunar-kiln/preferred_hostname       = node-a
+
+{PATH}/lunar-kiln/service/cpu              = 2000
+{PATH}/lunar-kiln/service/mem              = 4096
+
+{PATH}/lunar-kiln/service/image/registry   = nexus.example.io:6011
+
+{PATH}/lunar-kiln/service/name             = lunar-kiln
+
+{PATH}/lunar-kiln/service/postgres/secrets = #vaultPath acme/iot/{ENV}/lunar-kiln

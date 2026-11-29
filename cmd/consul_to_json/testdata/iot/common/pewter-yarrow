@@ -1,0 +1,29 @@
+{PATH}/pewter-yarrow/job_enabled                 = true
+
+{PATH}/pewter-yarrow/service/routing/entrypoints          = http-{ENV}
+{PATH}/pewter-yarrow/service/routing/entrypoints-internal = http-{ENV}
+{PATH}/pewter-yarrow/service/routing/hostname    = #includeConsulKey {PATH}/services/public_domain
+{PATH}/pewter-yarrow/service/routing/path        = /pewter-yarrow
+
+{PATH}/pewter-yarrow/service/postgres/hostname   = 192.0.2.10
+{PATH}/pewter-yarrow/service/postgres/database   = acme-iot-pewter-yarrow-{ENV}
+{PATH}/pewter-yarrow/service/postgres/vault_path = #vaultPath acme/iot/{ENV}/pewter-yarrow/postgres
+
+{PATH}/pewter-yarrow/service/fallow-juniper/enabled    = true
+{PATH}/pewter-yarrow/service/fallow-juniper/vault_path = #vaultPath acme/iot/{ENV}/pewter-yarrow/fallow-juniper
+
+{PATH}/pewter-yarrow/service/admin_login/mount_point   = acme
+{PATH}/pewter-yarrow/service/admin_login/path          = acme/iot/{ENV}/pewter-yarrow/adminlogin
+{PATH}/pewter-yarrow/service/admin_login/secret        = dummy-secret
+
+
+{PATH}/pewter-yarrow-config/admin_login = #includeConsulKey {PATH}/pewter-yarrow/service/admin_login
+
+{PATH}/pewter-yarrow/service/image/registry      = #includeConsulKey customers/acme/iot/acme-iot-pewter-yarrow/{ENV}/image_registry
+{PATH}/pewter-yarrow/service/image/name          = #includeConsulKey customers/acme/iot/acme-iot-pewter-yarrow/{ENV}/image_name
+{PATH}/pewter-yarrow/service/image/tag           = #includeConsulKey customers/acme/iot/acme-iot-pewter-yarrow/{ENV}/image_tag
+
+{PATH}/dusky-cinder/service/memory_high_watermark_ratio = 0.8
+
+{PATH}/pewter-yarrow-config/datasources/mongo_datasource_service/url = #includeConsulKey {PATH}/services/public_domain
+{PATH}/pewter-yarrow-config/datasources/mongo_datasource_service/credentials = #vaultPath acme/iot/{ENV}/umber-yarrow/auth

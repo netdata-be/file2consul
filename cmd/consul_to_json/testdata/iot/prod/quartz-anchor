@@ -1,0 +1,21 @@
+{PATH}/quartz-anchor/group_count             = 1
+
+{PATH}/quartz-anchor/service/cpu             = 200
+{PATH}/quartz-anchor/service/mem             = 256
+
+{PATH}/quartz-anchor/service/image/name      = #includeConsulKey customers/acme/iot/acme-iot-quartz-anchor/{ENV}/image_name
+{PATH}/quartz-anchor/service/image/registry  = #includeConsulKey customers/acme/iot/acme-iot-quartz-anchor/{ENV}/image_registry
+{PATH}/quartz-anchor/service/image/tag       = #includeConsulKey customers/acme/iot/acme-iot-quartz-anchor/{ENV}/image_tag
+
+{PATH}/quartz-anchor/service/name            = quartz-anchor
+{PATH}/quartz-anchor/service/path            = /reporting
+{PATH}/quartz-anchor/service/tls             = false
+
+{PATH}/quartz-anchor/service/browser_flow_id = 22d74eb4-14bd-4a2a-a23d-00e5912e5b76
+
+{PATH}/quartz-anchor/job_enabled          = true
+{PATH}/quartz-anchor/service/entrypoints  = http-prod
+{PATH}/quartz-anchor/service/hostname     = iot.city.example.org
+{PATH}/quartz-anchor/service/tls          = false
+
+{PATH}/quartz-anchor/service/api_url      = https://iot.city.example.org/reporting/api/v1

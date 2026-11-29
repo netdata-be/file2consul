@@ -1,0 +1,10 @@
+{PATH}/umber-lantern/service/entrypoints = http-prod
+{PATH}/umber-lantern/service/mq_queues   = acme-iot-umber-lantern-ngsi-ld,acme-iot-umber-lantern-history
+{PATH}/umber-lantern/service/xenial-juniper_url                 = http://acme.logs.service.acmenomad.consul/xenial-juniper/api/v1/push
+{PATH}/umber-lantern/service/glitch_tip_dsn           = https://0000@sentry.example.io/1
+{PATH}/umber-lantern/service/glitch_tip_http_proxy    = http://proxy-srv.corp.example.internal:8080/
+{PATH}/umber-lantern/service/default_device_state     = active
+
+{PATH}/umber-lantern/service/postgres/enabled         = 1
+{PATH}/umber-lantern/service/postgres/hosts           = pgsql-iot-prod-01.acmenomad.example.net,pgsql-iot-prod-02.acmenomad.example.net,pgsql-iot-prod-03.acmenomad.example.net
+{PATH}/umber-lantern/service/postgres/db_name         = acme-iot-metrics-prod

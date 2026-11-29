@@ -1,0 +1,3 @@
+{PATH}/xenial-umbra/targets                        = ["acme", "zeta"]
+
+{PATH}/xenial-umbra/job_enabled                    = false

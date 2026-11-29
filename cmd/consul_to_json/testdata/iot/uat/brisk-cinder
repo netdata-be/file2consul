@@ -1,0 +1,16 @@
+{PATH}/brisk-cinder/job_enabled            = true
+
+{PATH}/brisk-cinder/service/entrypoints = http-uat
+
+{PATH}/brisk-cinder/service/s3/endpoint = s3-p-v.corp.example.internal
+{PATH}/brisk-cinder/service/s3_trusted_ca = @s3_trusted_ca.pem
+{PATH}/brisk-cinder/service/bucket_config_vault     = #vaultPath acme/iot/{ENV}/s3/bucket_config_v2
+
+{PATH}/brisk-cinder/service/image/name             = #includeConsulKey customers/acme/iot/acme-iot-brisk-cinder/{ENV}/image_name
+{PATH}/brisk-cinder/service/image/registry         = #includeConsulKey customers/acme/iot/acme-iot-brisk-cinder/{ENV}/image_registry
+{PATH}/brisk-cinder/service/image/tag              = #includeConsulKey customers/acme/iot/acme-iot-brisk-cinder/{ENV}/image_tag
+
+{PATH}/brisk-cinder/group_count                    = 4
+{PATH}/brisk-cinder/service/mem                    = 500
+{PATH}/brisk-cinder/service/gunicorn_threads        = 10
+{PATH}/brisk-cinder/service/gunicorn_workers        = 2

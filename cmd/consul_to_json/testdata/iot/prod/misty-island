@@ -1,0 +1,23 @@
+{PATH}/misty-island/job_enabled                 = true
+{PATH}/misty-island/vault_path                  = #vaultPath acme/iot/{ENV}/misty-island
+{PATH}/misty-island/group_count                 = 2
+
+{PATH}/misty-island/service/mem                 = 400
+{PATH}/misty-island/service/cpu                 = 200
+
+{PATH}/misty-island/service/image/name          = #includeConsulKey customers/acme/iot/acme-iot-misty-island/{ENV}/image_name
+{PATH}/misty-island/service/image/registry      = #includeConsulKey customers/acme/iot/acme-iot-misty-island/{ENV}/image_registry
+{PATH}/misty-island/service/image/tag           = #includeConsulKey customers/acme/iot/acme-iot-misty-island/{ENV}/image_tag
+
+{PATH}/misty-island/service/credentials         = #vaultPath acme/iot/{ENV}/misty-island/credentials
+{PATH}/misty-island/service/name                = misty-island
+{PATH}/misty-island/service/path                = /info_hub/api/v1/dispatch
+{PATH}/misty-island/service/tls                 = false
+{PATH}/misty-island/service/dev_mode            = false
+{PATH}/misty-island/service/user_agent          = Vendorm
+
+{PATH}/misty-island/service/dusky-cinder            = #includeConsulKey {PATH}/services/dusky-cinder
+
+{PATH}/misty-island/service/incoming_exchange    = iot-tt-data
+{PATH}/misty-island/service/entrypoints         = http-prod
+{PATH}/misty-island/service/hostname            = ip

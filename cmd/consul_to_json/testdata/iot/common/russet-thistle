@@ -1,0 +1,22 @@
+{PATH}/russet-thistle/group_count            = 1
+{PATH}/russet-thistle/job_enabled            = true
+{PATH}/russet-thistle/vault_path             = #vaultPath acme/iot/{ENV}/media
+
+{PATH}/russet-thistle/service/cpu            = 200
+{PATH}/russet-thistle/service/mem            = 800
+
+{PATH}/russet-thistle/service/image/name     = #includeConsulKey customers/acme/iot/acme-iot-russet-thistle/{ENV}/image_name
+{PATH}/russet-thistle/service/image/registry = #includeConsulKey customers/acme/iot/acme-iot-russet-thistle/{ENV}/image_registry
+{PATH}/russet-thistle/service/image/tag      = #includeConsulKey customers/acme/iot/acme-iot-russet-thistle/{ENV}/image_tag
+
+{PATH}/russet-thistle/service/credentials    = #vaultPath acme/iot/{ENV}/media/credentials
+{PATH}/russet-thistle/service/tls            = false
+
+{PATH}/russet-thistle/service/auth           = #includeConsulKey {PATH}/services/auth
+{PATH}/russet-thistle/service/endpoints      = #includeConsulKey {PATH}/service-endpoints
+{PATH}/russet-thistle/service/hostname       = #includeConsulKey {PATH}/services/public_domain
+{PATH}/russet-thistle/service/oidc           = #includeConsulKey {PATH}/openid-clients/media-frontend
+
+{PATH}/russet-thistle/service/mongodb        = #includeConsulKey {PATH}/services/mongodb
+
+{PATH}/russet-thistle/service/prom_api_url   = http://acme-iot-xenial-quill-{ENV}.service.acmenomad.consul

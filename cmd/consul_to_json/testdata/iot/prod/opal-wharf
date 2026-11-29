@@ -1,0 +1,37 @@
+{PATH}/opal-wharf/job_enabled                                    = true
+{PATH}/opal-wharf/enable_queue_monitoring                        = false
+
+{PATH}/opal-wharf/vault_path                                     = #vaultPath acme/iot/{ENV}/opal-wharf
+
+{PATH}/opal-wharf/service/image/name                             = #includeConsulKey customers/acme/iot/acme-iot-opal-wharf/{ENV}/image_name
+{PATH}/opal-wharf/service/image/registry                         = #includeConsulKey customers/acme/iot/acme-iot-opal-wharf/{ENV}/image_registry
+{PATH}/opal-wharf/service/image/tag                              = #includeConsulKey customers/acme/iot/acme-iot-opal-wharf/{ENV}/image_tag
+
+{PATH}/opal-wharf/service/dusky-cinder                               = #includeConsulKey {PATH}/services/dusky-cinder
+
+{PATH}/opal-wharf/group_count                                    = 1
+
+{PATH}/opal-wharf/service/resources/mem                          = 300
+
+{PATH}/opal-wharf/service/entrypoints                            = http-prod
+{PATH}/opal-wharf/service/hostname                               = iot.city.example.org
+{PATH}/opal-wharf/service/tls                                    = false
+
+{PATH}/opal-wharf/service/gunicorn/threads                       = 1
+
+
+
+{PATH}/opal-wharf/service/gunicorn/workers                       = 1
+
+{PATH}/opal-wharf/service/xenial-juniper/enabled                           = 1
+{PATH}/opal-wharf/service/xenial-juniper/url                               = http://acme.logs.service.acmenomad.consul/xenial-juniper/api/v1/push
+
+{PATH}/opal-wharf/service/credentials                            = #vaultPath acme/iot/{ENV}/opal-wharf/credentials
+{PATH}/opal-wharf/service/service_type                           = gateway
+{PATH}/opal-wharf/service/service_type_category                  = track&trace
+{PATH}/opal-wharf/service/service_account_info_vault             = #vaultPath acme/iot/{ENV}/opal-wharf/service_account_info
+{PATH}/opal-wharf/service/sentry_http_proxy                      = http://proxy-srv.corp.example.internal:8080
+{PATH}/opal-wharf/service/sentry_https_proxy                     = http://proxy-srv.corp.example.internal:8080
+{PATH}/opal-wharf/service/log_level                              = INFO
+{PATH}/opal-wharf/service/subscription_zones                     = 5270,5276,5334,5345,5355,5446,5352,5438,5443,5456,5388,5342,5442,5461
+

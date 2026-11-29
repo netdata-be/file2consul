@@ -1,0 +1,1 @@
+{PATH}/gilded-juniper/service/postgresql/servers = ["pgsql-iot-uat-01.acmenomad.example.net:5432","pgsql-iot-uat-02.acmenomad.example.net:5432","pgsql-iot-uat-03.acmenomad.example.net:5432"]

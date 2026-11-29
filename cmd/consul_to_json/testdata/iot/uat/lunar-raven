@@ -1,0 +1,26 @@
+{PATH}/lunar-raven/job_enabled                 = true
+{PATH}/lunar-raven/service/hostname            = iot-a.city.example.org
+{PATH}/lunar-raven/vault_path                  = #vaultPath acme/iot/{ENV}/lunar-raven
+{PATH}/lunar-raven/group_count                 = 1
+
+{PATH}/lunar-raven/service/mem                 = 400
+{PATH}/lunar-raven/service/cpu                 = 200
+
+{PATH}/lunar-raven/service/image/name          = #includeConsulKey customers/acme/iot/acme-iot-lunar-raven/{ENV}/image_name
+{PATH}/lunar-raven/service/image/registry      = #includeConsulKey customers/acme/iot/acme-iot-lunar-raven/{ENV}/image_registry
+{PATH}/lunar-raven/service/image/tag           = #includeConsulKey customers/acme/iot/acme-iot-lunar-raven/{ENV}/image_tag
+
+{PATH}/lunar-raven/service/credentials         = #vaultPath acme/iot/{ENV}/lunar-raven/credentials
+{PATH}/lunar-raven/service/name                = lunar-raven
+{PATH}/lunar-raven/service/path                = /gateways/tt/vendord/v1
+{PATH}/lunar-raven/service/tls                 = false
+
+{PATH}/lunar-raven/service/dusky-cinder            = #includeConsulKey {PATH}/services/dusky-cinder
+{path}/lunar-raven/service/incoming_exchange   = iot-tt-data
+
+{PATH}/lunar-raven/service/hostname            = *
+{PATH}/lunar-raven/service/entrypoints         = acme-iot-vendord-uat
+{PATH}/lunar-raven/service/cgps_primary_ip     = 203.0.113.12
+{PATH}/lunar-raven/service/cgps_secondary_ip   = 203.0.113.12
+
+

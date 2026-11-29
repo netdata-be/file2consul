@@ -1,0 +1,17 @@
+{PATH}/fallow-juniper/job_enabled                 = false
+
+# feature flag the old secrets/ place for admin_account still in use @ acme en xyz; TO DO fix this 
+{PATH}/fallow-juniper/use_namespace_secret_path   = false
+
+{PATH}/fallow-juniper/service/image/name          = #includeConsulKey customers/acme/iot/acme-iot-fallow-juniper/{ENV}/image_name
+{PATH}/fallow-juniper/service/image/registry      = #includeConsulKey customers/acme/iot/acme-iot-fallow-juniper/{ENV}/image_registry
+{PATH}/fallow-juniper/service/image/tag           = #includeConsulKey customers/acme/iot/acme-iot-fallow-juniper/{ENV}/image_tag
+
+{PATH}/fallow-juniper/service/routing/entrypoints = http-{ENV}
+{PATH}/fallow-juniper/service/routing/hostname    = #includeConsulKey {PATH}/services/public_domain
+{PATH}/fallow-juniper/service/routing/path        = /auth/
+
+{PATH}/fallow-juniper/service/postgres/hostname   = 192.0.2.10
+{PATH}/fallow-juniper/service/postgres/servers    = ["pgsql-clus01.acmedbprod.example.net:5432","pgsql-clus02.acmedbprod.example.net:5432","pgsql-clus03.acmedbprod.example.net:5432"]
+
+{PATH}/fallow-juniper/service/postgres/database   = acme-iot-fallow-juniper-{ENV}

@@ -1,0 +1,18 @@
+{PATH}/brisk-meadow/group_count            = 3
+{PATH}/brisk-meadow/job_enabled            = true
+{PATH}/brisk-meadow/vault_path             = #vaultPath acme/iot/{ENV}/brisk-meadow
+
+{PATH}/brisk-meadow/service/cpu            = 800
+{PATH}/brisk-meadow/service/mem            = 1024
+
+{PATH}/brisk-meadow/service/image/registry = #includeConsulKey customers/acme/iot/acme-iot-brisk-meadow/{ENV}/image_registry
+{PATH}/brisk-meadow/service/image/name     = #includeConsulKey customers/acme/iot/acme-iot-brisk-meadow/{ENV}/image_name
+{PATH}/brisk-meadow/service/image/tag      = #includeConsulKey customers/acme/iot/acme-iot-brisk-meadow/{ENV}/image_tag
+
+{PATH}/brisk-meadow/service/name           = brisk-meadow
+{PATH}/brisk-meadow/service/path           = /iiif
+{PATH}/brisk-meadow/service/tls            = false
+
+{PATH}/brisk-meadow/service/s3             = #includeConsulKey {PATH}/services/s3
+{PATH}/brisk-meadow/service/source_static  = S3Source
+{PATH}/brisk-meadow/service/credentials    = #vaultPath acme/iot/{ENV}/brisk-meadow/credentials

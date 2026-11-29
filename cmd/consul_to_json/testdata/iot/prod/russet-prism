@@ -1,0 +1,64 @@
+{PATH}/russet-prism/job_enabled                 = true
+{PATH}/russet-prism/vault_path                  = #vaultPath acme/iot/{ENV}/russet-prism
+
+{PATH}/russet-prism/service/cpu                 = 200
+
+{PATH}/russet-prism/service/image/name          = #includeConsulKey customers/acme/iot/acme-iot-russet-prism/{ENV}/image_name
+{PATH}/russet-prism/service/image/registry      = #includeConsulKey customers/acme/iot/acme-iot-russet-prism/{ENV}/image_registry
+{PATH}/russet-prism/service/image/tag           = #includeConsulKey customers/acme/iot/acme-iot-russet-prism/{ENV}/image_tag
+
+{PATH}/russet-prism/service/credentials         = #vaultPath acme/iot/{ENV}/russet-prism/credentials
+{PATH}/russet-prism/service/name                = russet-prism
+{PATH}/russet-prism/service/path                = /gateways/flux/vendora/v1
+{PATH}/russet-prism/service/tls                 = false
+
+{PATH}/russet-prism/service/dusky-cinder            = #includeConsulKey {PATH}/services/dusky-cinder
+{PATH}/russet-prism/service/s3                  = #includeConsulKey {PATH}/services/s3
+
+{PATH}/russet-prism/service/debug               = 0
+{PATH}/russet-prism/service/log_level           = INFO
+
+{PATH}/russet-prism/service/hostname            = ip
+
+{PATH}/russet-prism/service/otlp_endpoint       = localhost
+{PATH}/russet-prism/service/otlp_export_enabled = 0
+
+{PATH}/russet-prism/service/upload_to_s3        = 1
+{PATH}/russet-prism/service/camera_image_downloads  = 0
+
+{PATH}/russet-prism/group_count                     = 1
+
+{PATH}/russet-prism/service/mem                     = 400
+
+{PATH}/russet-prism/service/entrypoints             = http-prod
+{PATH}/russet-prism/service/hostname                = iot.city.example.org
+{PATH}/russet-prism/service/tls                     = false
+
+{PATH}/russet-prism/service/context_broker_base_url = https://iot.city.example.org
+{PATH}/russet-prism/service/download_url_prefix     = https://iot.city.example.org/iiif/2
+
+{PATH}/russet-prism/service/gunicorn_threads        = 2
+{PATH}/russet-prism/service/gunicorn_workers        = 1
+
+{PATH}/russet-prism/service/xenial-juniper_logger             = 1
+{PATH}/russet-prism/service/xenial-juniper_url                = http://acme.logs.service.acmenomad.consul/xenial-juniper/api/v1/push
+
+{PATH}/russet-prism/service/otlp_endpoint           = http://alloy-otel-http.service.consul:80/v1/traces
+{PATH}/russet-prism/service/otlp_export_enabled     = 0
+
+{PATH}/russet-prism/service/service_name            = vendora_prod
+{PATH}/russet-prism/service/mongodb                 = #includeConsulKey {PATH}/services/mongodb
+{PATH}/russet-prism/service/multi_bucket            = 1
+{PATH}/russet-prism/service/bucket_config           = @bucket_config.json
+{PATH}/russet-prism/service/bucket_config_vault     = #vaultPath acme/iot/{ENV}/s3/bucket_config_v2
+
+{PATH}/russet-prism/service/camera_image_downloads  = 0
+{PATH}/russet-prism/service/metrics_batch_timeout   = 0
+{PATH}/russet-prism/service/vehicle_inference_yolo  = 0
+{PATH}/russet-prism/service/enable_kc_auth          = 1
+{PATH}/russet-prism/service/timescale_enabled       = 1
+{PATH}/russet-prism/service/postgres/hosts          = #includeConsulKey {PATH}/services/postgres/hosts
+{PATH}/russet-prism/service/postgres/vault_path     = #vaultPath acme/iot/{ENV}/russet-prism/postgres
+{PATH}/russet-prism/service/postgres/db_name        = acme-iot-flux-cache-{ENV}
+{PATH}/russet-prism/service/timescale_issues_enabled = 1
+{PATH}/russet-prism/service/always_ok_response      = 0

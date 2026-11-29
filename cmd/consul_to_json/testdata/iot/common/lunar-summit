@@ -1,0 +1,16 @@
+{PATH}/lunar-summit/job_enabled                 = false
+
+{PATH}/lunar-summit/vault_path                  = #vaultPath acme/iot/{ENV}/lunar-summit
+
+{PATH}/lunar-summit/service/image/name          = #includeConsulKey customers/acme/iot/acme-iot-lunar-summit/{ENV}/image_name
+{PATH}/lunar-summit/service/image/registry      = #includeConsulKey customers/acme/iot/acme-iot-lunar-summit/{ENV}/image_registry
+{PATH}/lunar-summit/service/image/tag           = #includeConsulKey customers/acme/iot/acme-iot-lunar-summit/{ENV}/image_tag
+
+{PATH}/lunar-summit/service/credentials         = #vaultPath acme/iot/{ENV}/lunar-summit/credentials
+{PATH}/lunar-summit/service/name                = lunar-summit
+{PATH}/lunar-summit/service/path                = /gateways/flux/iot2vm/v1
+{PATH}/lunar-summit/service/tls                 = false
+
+{PATH}/lunar-summit/service/dusky-cinder            = #includeConsulKey {PATH}/services/dusky-cinder
+{PATH}/lunar-summit/service/s3                  = #includeConsulKey {PATH}/services/s3
+

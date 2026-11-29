@@ -1,0 +1,62 @@
+{PATH}/jade-cinder/job_enabled                                    = true
+
+{PATH}/jade-cinder/vault_path                                     = #vaultPath acme/iot/{ENV}/jade-cinder
+
+{PATH}/jade-cinder/service/image/name                             = #includeConsulKey customers/acme/iot/acme-iot-jade-cinder/{ENV}/image_name
+{PATH}/jade-cinder/service/image/registry                         = #includeConsulKey customers/acme/iot/acme-iot-jade-cinder/{ENV}/image_registry
+{PATH}/jade-cinder/service/image/tag                              = #includeConsulKey customers/acme/iot/acme-iot-jade-cinder/{ENV}/image_tag
+
+{PATH}/jade-cinder/service/name                                   = jade-cinder
+{PATH}/jade-cinder/service/path                                   = /jade-cinder/v1
+
+
+{PATH}/jade-cinder/service/dusky-cinder                               = #includeConsulKey {PATH}/services/dusky-cinder
+
+{PATH}/jade-cinder/group_count                                    = 5
+
+{PATH}/jade-cinder/service/resources/mem                          = 768
+
+{PATH}/jade-cinder/service/entrypoints                            = web-secure
+{PATH}/jade-cinder/service/hostname                               = https://iot.city.example.org
+{PATH}/jade-cinder/service/tls                                    = true
+
+{PATH}/jade-cinder/service/gunicorn/threads                       = 2
+{PATH}/jade-cinder/service/gunicorn/workers                       = 4
+
+{PATH}/jade-cinder/service/xenial-juniper/enabled                           = 1
+{PATH}/jade-cinder/service/xenial-juniper/url                               = http://acme.logs.service.acmenomad.consul/xenial-juniper/api/v1/push
+
+{PATH}/jade-cinder/service/otlp_endpoint                          = localhost:4317
+{PATH}/jade-cinder/service/otlp_export_enabled                    = 0
+
+{PATH}/jade-cinder/service/service_name                           = jade-cinder_prod
+{PATH}/jade-cinder/service/mongodb                                = #includeConsulKey {PATH}/services/mongodb
+{PATH}/jade-cinder/service/context_broker_base_url                = https://iot.city.example.org
+{PATH}/jade-cinder/service/credentials                            = #vaultPath acme/iot/{ENV}/jade-cinder/credentials
+
+{PATH}/jade-cinder/service/brisk-quill_base_url                     = http://acme-iot-brisk-quill-prod.service.acmenomad.consul/api/v4/
+{PATH}/jade-cinder/service/pewter-island_base_url                      = http://acme-iot-pewter-island-prod.service.acmenomad.consul
+
+{PATH}/jade-cinder/service/service_type                           = processing
+{PATH}/jade-cinder/service/service_type_category                  = track&trace
+{PATH}/jade-cinder/service/ack_not_found                          = 1
+{PATH}/jade-cinder/service/metrics_batch_timeout                  = 0
+{PATH}/jade-cinder/service/prefetch_count_fastlane                = 30
+{PATH}/jade-cinder/service/prefetch_count_backlog                 = 5
+{PATH}/jade-cinder/service/timescale_enabled                      = 1
+{PATH}/jade-cinder/service/mongo_enabled                          = 0
+{PATH}/jade-cinder/service/postgres/hosts                         = #includeConsulKey {PATH}/services/postgres/hosts
+{PATH}/jade-cinder/service/postgres/vault_path                    = #vaultPath acme/iot/{ENV}/jade-cinder/postgres
+{PATH}/jade-cinder/service/postgres/db_name                       = acme-iot-tt-incoming-{ENV}
+{PATH}/jade-cinder/service/iot_tt_incoming_retention_policy_days           = 40
+{PATH}/jade-cinder/service/iot_tt_incoming_retention_policy_days_md5_checksum    = e6ec394c05bcd3b98fda0ed887e4b8d7
+{PATH}/jade-cinder/service/vendorg/postgres/hosts                   = #includeConsulKey {PATH}/services/postgres/hosts
+{PATH}/jade-cinder/service/vendorg/postgres/vault_path              = #vaultPath acme/iot/{ENV}/jade-cinder/postgres
+{PATH}/jade-cinder/service/vendorg/postgres/db_name                 = acme-iot-tt-incoming-{ENV}
+{PATH}/jade-cinder/service/vendorg/subscription_processor           = 1
+{PATH}/jade-cinder/service/vendorg/subscription_backfill            = 1
+{PATH}/jade-cinder/service/vendorg/sub_server_push_address          = http://198.51.100.14:9210
+{PATH}/jade-cinder/service/vendorg/gateway_push_address             = http://192.0.2.16:8000/vendorg/api/v1/push
+{PATH}/jade-cinder/service/vendorg/subscription_serial_numbers      = *
+{PATH}/jade-cinder/service/vendorg/subscription_lifetime            = 86400
+

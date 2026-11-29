@@ -1,0 +1,19 @@
+{PATH}/zephyr-meadow/job_enabled                                    = true
+{PATH}/zephyr-meadow/group_count                                    = 1
+
+{PATH}/zephyr-meadow/vault_path                                     = #vaultPath acme/iot/{ENV}/umber-yarrow
+
+{PATH}/zephyr-meadow/service/name                                   = zephyr-meadow
+
+{PATH}/zephyr-meadow/service/resources/mem                          = 1024
+
+{PATH}/zephyr-meadow/service/gunicorn/threads                       = 6
+{PATH}/zephyr-meadow/service/gunicorn/workers                       = 3
+
+{PATH}/zephyr-meadow/service/service_name                           = zephyr-meadow-{ENV}
+{PATH}/zephyr-meadow/service/mongodb                                = #includeConsulKey {PATH}/services/mongodb
+{PATH}/zephyr-meadow/service/vault_role                             = #includeConsulKey {PATH}/services/vault_role
+{PATH}/zephyr-meadow/service/vault_url                              = #includeConsulKey {PATH}/services/vault_url
+{PATH}/zephyr-meadow/service/auth                                   = #includeConsulKey {PATH}/services/auth
+
+{PATH}/zephyr-meadow/service/credentials                            = #vaultPath acme/iot/{ENV}/zephyr-meadow/auth

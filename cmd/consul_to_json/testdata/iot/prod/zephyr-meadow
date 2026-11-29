@@ -1,0 +1,6 @@
+{PATH}/zephyr-meadow/service/xenial-juniper/enabled                           = 1
+{PATH}/zephyr-meadow/service/xenial-juniper/url                               = http://acme.logs.service.acmenomad.consul/xenial-juniper/api/v1/push
+
+{PATH}/zephyr-meadow/service/image/name                             = #includeConsulKey customers/acme/iot/acme-iot-zephyr-meadow/{ENV}/image_name
+{PATH}/zephyr-meadow/service/image/registry                         = #includeConsulKey customers/acme/iot/acme-iot-zephyr-meadow/{ENV}/image_registry
+{PATH}/zephyr-meadow/service/image/tag                              = #includeConsulKey customers/acme/iot/acme-iot-zephyr-meadow/{ENV}/image_tag

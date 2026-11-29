@@ -1,0 +1,11 @@
+{
+    "azp":"media-dashboard",
+    "resource_access":{
+        "media-dashboard":{
+            "roles":[
+                "super_admin"
+            ]
+        }
+    },
+    "email":"developers@example.net"
+}

@@ -1,0 +1,28 @@
+{PATH}/velvet-vertex/job_enabled                 = true
+{PATH}/velvet-vertex/vault_path                  = #vaultPath acme/iot/{ENV}/velvet-vertex
+
+{PATH}/velvet-vertex/service/cpu                 = 200
+
+{PATH}/velvet-vertex/service/image/name          = #includeConsulKey customers/acme/iot/acme-iot-zephyr-orbit/{ENV}/image_name
+{PATH}/velvet-vertex/service/image/registry      = #includeConsulKey customers/acme/iot/acme-iot-zephyr-orbit/{ENV}/image_registry
+{PATH}/velvet-vertex/service/image/tag           = #includeConsulKey customers/acme/iot/acme-iot-zephyr-orbit/{ENV}/image_tag
+
+{PATH}/velvet-vertex/service/credentials         = #vaultPath acme/iot/{ENV}/velvet-vertex/credentials
+{PATH}/velvet-vertex/service/name                = velvet-vertex
+{PATH}/velvet-vertex/service/path                = /gateways/flux/vendorl/v1
+{PATH}/velvet-vertex/service/tls                 = false
+
+{PATH}/velvet-vertex/service/dusky-cinder            = #includeConsulKey {PATH}/services/dusky-cinder
+{PATH}/velvet-vertex/service/s3                  = #includeConsulKey {PATH}/services/s3
+
+{PATH}/velvet-vertex/service/debug               = 0
+{PATH}/velvet-vertex/service/log_level           = INFO
+
+{PATH}/velvet-vertex/service/listen_only_on_hostname = false
+
+{PATH}/velvet-vertex/service/otlp_endpoint       = localhost
+{PATH}/velvet-vertex/service/otlp_export_enabled = 0
+
+{PATH}/velvet-vertex/service/upload_to_s3        = 1
+{PATH}/velvet-vertex/service/vault_bucket_config = false
+

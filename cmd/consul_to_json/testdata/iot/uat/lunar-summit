@@ -1,0 +1,24 @@
+{PATH}/lunar-summit/job_enabled                       = false
+{PATH}/lunar-summit/group_count                       = 3
+{PATH}/lunar-summit/enable_queue_monitoring           = false
+
+{PATH}/lunar-summit/service/resources/mem             = 1536
+
+{PATH}/lunar-summit/service/iot2vm/url                = https://198.51.100.11/m3/m2m/ingest/measures/vehicleRecognition
+{PATH}/lunar-summit/service/iot2vm/binding            = Subscription.OrbitPulseLogged.Regionunit.BE-ZETA-QRS
+
+{PATH}/lunar-summit/service/gunicorn/workers          = 3
+{PATH}/lunar-summit/service/gunicorn/threads          = 6
+{PATH}/lunar-summit/service/health_worker_port         = 8001
+{PATH}/lunar-summit/service/worker_roles/consumer/count = 1
+{PATH}/lunar-summit/service/worker_roles/consumer/port = 8002
+
+{PATH}/lunar-summit/service/xenial-juniper/enabled              = 1
+{PATH}/lunar-summit/service/xenial-juniper/url                  = http://acme.logs.service.acmenomad.consul/xenial-juniper/api/v1/push
+
+{PATH}/lunar-summit/service/context_broker            = https://iot-a.city.example.org
+{PATH}/lunar-summit/service/sentry_http_proxy         = http://proxy-srv.corp.example.internal:8080
+{PATH}/lunar-summit/service/mongodb                   = #includeConsulKey {PATH}/services/mongodb
+{PATH}/lunar-summit/service/enable_observed_by_version = 1
+{PATH}/lunar-summit/service/enable_kc_auth = 1
+{PATH}/lunar-summit/service/context_broker_endpoint = /iot-opal-yarrow/v1

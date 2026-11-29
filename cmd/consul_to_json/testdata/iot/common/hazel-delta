@@ -1,0 +1,3 @@
+{PATH}/hazel-delta/service/postgres/hosts          = #includeConsulKey {PATH}/services/postgres/hosts
+{PATH}/hazel-delta/service/postgres/vault_path     = #vaultPath acme/iot/{ENV}/hazel-delta/postgres
+{PATH}/hazel-delta/service/postgres/db_name        = acme-iot-flux-cache-{ENV}

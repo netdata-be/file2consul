@@ -1,0 +1,4 @@
+{PATH}/russet-thistle/service/entrypoints    = http-uat
+{PATH}/russet-thistle/service/sentry_enabled = false
+{PATH}/russet-thistle/service/sentry_enabled = false
+

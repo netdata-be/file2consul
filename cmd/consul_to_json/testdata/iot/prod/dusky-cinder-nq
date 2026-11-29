@@ -1,0 +1,29 @@
+{PATH}/dusky-cinder/service/resources/mem              = 12288
+{PATH}/dusky-cinder/service/log/level                  = info
+
+{PATH}/dusky-cinder/service/clustering/discovery_port  = 4480
+{PATH}/dusky-cinder/service/clustering/clustering_port = 26683
+
+{PATH}/dusky-cinder/service/oauth2/enabled             = false
+{PATH}/dusky-cinder/service/oauth2/jwks_url            = https://iot.city.example.org/auth/realms/iot/protocol/openid-connect/certs
+
+{PATH}/dusky-cinder/service/management/entrypoints     = http-prod
+{PATH}/dusky-cinder/service/management/hostname        = #includeConsulKey {PATH}/services/dusky-cinder/hostname
+
+{PATH}/dusky-cinder/service/management/oauth2/enabled      = false
+{PATH}/dusky-cinder/service/management/oauth2/provider_url = https://iot.city.example.org/auth/realms/iot/
+
+{PATH}/dusky-cinder/service/amqp/external/enabled      = true
+{PATH}/dusky-cinder/service/amqp/external/entrypoints  = amqp-{ENV}
+{PATH}/dusky-cinder/service/amqp/internal/entrypoints  = amqp-{ENV}
+
+{PATH}/dusky-cinder/service/mqtt/enabled               = true
+{PATH}/dusky-cinder/service/mqtt/exchange              = acme-iot-mqtt-{ENV}
+{PATH}/dusky-cinder/service/mqtt/external/enabled      = true
+{PATH}/dusky-cinder/service/mqtt/external/entrypoints  = acme-iot-mqtt-{ENV}
+
+{PATH}/dusky-cinder/service/httpauth/enabled           = true
+{PATH}/dusky-cinder/service/httpauth/user_path         = https://iot.city.example.org/assetdb/dusky-cinder/auth/user
+{PATH}/dusky-cinder/service/httpauth/vhost_path        = https://iot.city.example.org/assetdb/dusky-cinder/auth/vhost
+{PATH}/dusky-cinder/service/httpauth/resource_path     = https://iot.city.example.org/assetdb/dusky-cinder/auth/resource
+{PATH}/dusky-cinder/service/httpauth/topic_path        = https://iot.city.example.org/assetdb/dusky-cinder/auth/topic
