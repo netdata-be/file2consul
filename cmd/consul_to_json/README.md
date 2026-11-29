@@ -113,3 +113,53 @@ Run `consul_to_json -h` for all flags and environment variables (`CONSUL_HTTP_AD
 **Exit codes:** `0` success, `1` invalid values or references (output is still written), `2` errors (Consul, input,
 key/folder conflict, include loop), `3` unused `--set`.
 
+## tf-explain
+
+`consul_to_json tf-explain` explains, before you run `terraform plan` / `tofu plan`, where every input variable of a
+root module gets its value from, how those values flow into local modules, which values are unused and which ones would
+fail type conversion. It needs no `terraform`/`tofu` binary and no `init`.
+
+```sh
+consul_to_json tf-explain [-d DIR] [--var-file FILE]... [--consul-path-file FILE] \
+    [-o text|json|markdown] [--module NAME] [--only problems]
+```
+
+| Flag | Meaning |
+|---|---|
+| `-d DIR` | Root module directory (default `.`), e.g. one `stage_*` directory |
+| `--var-file FILE` | Extra tfvars file, applied after the auto-loaded ones (repeatable) |
+| `--consul-path-file FILE` | Flat JSON file `{"a/b/c": "<consul key>"}` (from `--consul-path=file`) instead of inline `_consul_path` maps |
+| `-o FORMAT` | `text` (default), `json` (machine readable) or `markdown` (tables for a merge-request comment) |
+| `--module NAME` | Only show one module (`gateway-x` or `module.gateway-x`) and the variables feeding it |
+| `--only problems` | Only show problems, dropped, missing and unused values |
+
+**Value sources**, in Terraform/OpenTofu precedence order (later wins): `TF_VAR_<name>`, `terraform.tfvars`,
+`terraform.tfvars.json`, `*.auto.tfvars(.json)` in lexical order, then every `--var-file`. For every variable the report
+shows the winning source and the sources it overrides (e.g. `consul.auto.tfvars.json` overriding
+`TF_VAR_consul_base_path`). `consul.auto.tfvars.json`, or any tfvars JSON with `_consul_path` maps, is the Consul source:
+its values are labelled with their Consul key.
+
+**Per attribute** of a variable or module argument you get one of: a value with its source (`consul <key>`,
+`file <name>`, `env TF_VAR_x`), `default` (an `optional()` or variable default), `null` (optional without default),
+`dropped` (present in the value but not in the object type: Terraform silently drops it) or `MISSING`. Module arguments
+are traced when they are a plain `var.X` or `var.X.a.b`; other expressions are listed as "not traced". The usage column
+tells whether a value is `used` (referenced), `unknown` (passed on as a whole, or through `map`/`any`), `unused` or
+`dropped`; in a module section it is local to that module.
+
+**Unused values**: tfvars entries without a matching variable (`undeclared`), attributes dropped by an object type, and
+set attributes that nothing references. `_consul_path` is ignored.
+
+Values of `sensitive` variables and `vault.token` are never printed; they show as `(sensitive)`. Problems inside modules
+with zero instances (`count = 0`, empty `for_each`) are not reported, because Terraform never evaluates their variables.
+`.tofu` files (OpenTofu) replace the `.tf` file with the same name.
+
+Limitations: only plain `var.X[.a.b]` module arguments are traced (not `local.*` or other expressions), list elements are
+not tracked, `override.tf` merging, `-var` on the command line and remote module sources are not supported.
+
+Exit codes: `0` no problems, `1` problems (type errors, missing required variables or module arguments),
+`2` usage or parse errors. Unused and dropped values are informational.
+
+```sh
+# After generating consul.auto.tfvars.json:
+consul_to_json tf-explain -d stage_02 --only problems -o markdown > tf-explain.md
+```

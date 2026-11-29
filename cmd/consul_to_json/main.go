@@ -21,6 +21,7 @@ import (
 const usage = `Usage: %[1]s [OPTIONS]
        %[1]s consul-token [--path=VAULT_PATH] [--env-file=FILE]
        %[1]s vault-login  [-r ROLE] [-t JWT] [--jwt-auth-path=PATH]   (also available as get_vault_token)
+       %[1]s tf-explain   [-d DIR] [--var-file=FILE]... [-o text|json|markdown] [--module=NAME] [--only=problems]
 
 Generate json (or yaml) output based on consul path
 
@@ -290,6 +291,8 @@ func main() {
 		os.Exit(cmdVaultLogin(args[1:]))
 	case len(args) > 0 && args[0] == "consul-token":
 		os.Exit(cmdConsulToken(args[1:]))
+	case len(args) > 0 && args[0] == "tf-explain":
+		os.Exit(cmdTFExplain(args[1:]))
 	}
 
 	cfg, err := parseArgs(args)
