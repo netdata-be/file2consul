@@ -137,7 +137,7 @@ tpl:
   upload_to_s3: ~ # number
 
   auth:
-    allowed_issuers: ~ # string, optional, but read by job.tpl
+    allowed_issuers: ~ # string, optional, but read by modules/tpl/job.tpl
 `
 	if string(out) != want {
 		t.Errorf("scaffold:\n%s\nwant:\n%s", out, want)

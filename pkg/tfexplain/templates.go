@@ -15,7 +15,7 @@ import (
 // templateRef is an attribute path a template interpolates.
 type templateRef struct {
 	Path []string
-	File string // template file, relative to the module directory
+	File string // template file: the module directory joined with the template path
 }
 
 // validation is a validation block of a variable: the attribute paths its
@@ -93,7 +93,6 @@ func (cfg *config) resolveTemplates() {
 		if !ok {
 			continue
 		}
-		rel, _ := filepath.Rel(cfg.Dir, file)
 		for _, item := range obj.Items {
 			key := hcl.ExprAsKeyword(item.KeyExpr)
 			if key == "" {
@@ -124,7 +123,7 @@ func (cfg *config) resolveTemplates() {
 				}
 				for _, t := range targets {
 					path := append(append([]string(nil), t.path...), strings.Split(strings.TrimPrefix(u, "."), ".")...)
-					cfg.TemplateRefs[t.name] = append(cfg.TemplateRefs[t.name], templateRef{Path: path, File: filepath.ToSlash(rel)})
+					cfg.TemplateRefs[t.name] = append(cfg.TemplateRefs[t.name], templateRef{Path: path, File: filepath.Clean(file)})
 				}
 			}
 		}

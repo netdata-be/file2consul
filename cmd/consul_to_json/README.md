@@ -191,7 +191,7 @@ my-service:
     hostname: ~ # string
 
     auth:
-      allowed_issuers: ~ # string, optional, but read by templates/nomad-job.tpl
+      allowed_issuers: ~ # string, optional, but read by modules/my-service/templates/nomad-job.tpl
 
   # or instead of these three lines: vault_path: '#vaultPath <path>' (or '#vaultSecret <path>')
   vault_path:

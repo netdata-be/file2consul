@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"fmt"
 	"maps"
+	"path/filepath"
 	"slices"
 	"strings"
 
@@ -148,11 +149,15 @@ func (s *shape) at(path []string, required bool) *shape {
 }
 
 // annotate marks what the module that declares variable name does with
-// it: values its templates interpolate and its validation rules.
-func (s *shape) annotate(cfg *config, name string) {
+// it: values its templates interpolate and its validation rules. root is
+// the root module directory; template paths are shown relative to it.
+func (s *shape) annotate(cfg *config, name, root string) {
 	for _, r := range cfg.TemplateRefs[name] {
 		if n := s.lookup(r.Path); n != nil && n.usedIn == "" {
 			n.usedIn = r.File
+			if rel, err := filepath.Rel(root, r.File); err == nil {
+				n.usedIn = filepath.ToSlash(rel)
+			}
 		}
 	}
 	for _, v := range cfg.Variables[name].Validations {
@@ -171,7 +176,7 @@ func (s *shape) annotate(cfg *config, name string) {
 // an untyped variable the types of the module inputs it is passed to
 // (settings = var.x, service = var.x.service), followed down nested
 // modules.
-func varShape(cfg *config, name string, depth int) *shape {
+func varShape(cfg *config, name, root string, depth int) *shape {
 	v := cfg.Variables[name]
 	s := &shape{ty: cty.NilType, desc: v.Description}
 	if v.Typed && v.Type != cty.DynamicPseudoType {
@@ -186,7 +191,7 @@ func varShape(cfg *config, name string, depth int) *shape {
 				if arg.Var != name || cv == nil {
 					continue
 				}
-				sub := varShape(call.Config, arg.Name, depth+1)
+				sub := varShape(call.Config, arg.Name, root, depth+1)
 				sub.applyDefault(cv.Default)
 				required := !cv.hasDefault
 				sub.required = sub.required || required
@@ -194,7 +199,7 @@ func varShape(cfg *config, name string, depth int) *shape {
 			}
 		}
 	}
-	s.annotate(cfg, name)
+	s.annotate(cfg, name, root)
 	return s
 }
 
@@ -265,7 +270,7 @@ func Scaffold(dir string, opt ScaffoldOptions) ([]byte, error) {
 		if name == consulPathKey {
 			continue // written by consul_to_json
 		}
-		s := varShape(cfg, name, 0)
+		s := varShape(cfg, name, cfg.Dir, 0)
 		if v.Sensitive && !s.isObject() {
 			// A secret value does not belong in Consul (use #vaultSecret);
 			// an object such as vault {address, token} is written without
