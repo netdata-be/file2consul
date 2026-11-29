@@ -16,3 +16,13 @@ module "svc" {
   source   = "./modules/outer"
   settings = var.svc
 }
+
+variable "tpl" {
+  default = { job_enabled = false }
+}
+
+module "tpl" {
+  count    = var.tpl.job_enabled ? 1 : 0
+  source   = "./modules/tpl"
+  settings = var.tpl
+}

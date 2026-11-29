@@ -20,7 +20,7 @@ func runTFScaffold(args []string, stdout, stderr io.Writer) int {
 	flags.SetOutput(stderr)
 	dir := flags.String("d", ".", "Root module directory")
 	all := flags.Bool("all", false, "Also write optional attributes and variables with a default, filled with their defaults")
-	root := flags.String("root", "{PATH}", "Key that holds the variables (the file2consul key prefix); empty writes them at the top level")
+	root := flags.String("root", "", "Key that holds the variables, e.g. '{PATH}' for absolute file2consul keys (default: top level, for file2consul -relative)")
 	output := flags.String("o", "", "Write the YAML to this file instead of stdout")
 	force := flags.Bool("force", false, "Overwrite the -o file when it exists")
 	flags.Usage = func() {

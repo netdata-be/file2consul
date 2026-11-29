@@ -20,8 +20,8 @@ type ScaffoldOptions struct {
 	// filled with their defaults. Otherwise only what has to be set.
 	All bool
 	// Root is the key that holds the variables, e.g. "{PATH}" for a
-	// file2consul input file whose keys are absolute; "" writes the
-	// variables at the top level.
+	// file2consul input file with absolute keys; "" writes the variables at
+	// the top level, for file2consul -relative.
 	Root string
 }
 
@@ -31,7 +31,9 @@ type shape struct {
 	attrs    map[string]*shape // nil for a leaf
 	ty       cty.Type          // leaf type; cty.NilType when unknown
 	required bool              // must be set (relative to its parent)
-	used     bool              // referenced by an expression of the root module (e.g. count = var.x.enabled ? 1 : 0)
+	toggle   bool              // read by a module count/for_each (job_enabled)
+	usedIn   string            // where an optional value is read, e.g. templates/nomad-job.tpl
+	notes    []string          // validation error messages about this value
 	def      cty.Value         // default, cty.NilVal when none
 	desc     string
 }
@@ -48,6 +50,19 @@ func (s *shape) child(name string) *shape {
 		s.attrs[name] = c
 	}
 	return c
+}
+
+// lookup returns the existing shape at path, or nil.
+func (s *shape) lookup(path []string) *shape {
+	n := s
+	for _, p := range path {
+		c, ok := n.attrs[p]
+		if !ok {
+			return nil
+		}
+		n = c
+	}
+	return n
 }
 
 // addType adds a type constraint (with its optional() defaults).
@@ -75,6 +90,15 @@ func (s *shape) addType(ty cty.Type, defs *typeexpr.Defaults) {
 // merge adds what src knows to s.
 func (s *shape) merge(src *shape) {
 	s.required = s.required || src.required
+	s.toggle = s.toggle || src.toggle
+	if s.usedIn == "" {
+		s.usedIn = src.usedIn
+	}
+	for _, n := range src.notes {
+		if !slices.Contains(s.notes, n) {
+			s.notes = append(s.notes, n)
+		}
+	}
 	if s.def == cty.NilVal {
 		s.def = src.def
 	}
@@ -123,6 +147,26 @@ func (s *shape) at(path []string, required bool) *shape {
 	return n
 }
 
+// annotate marks what the module that declares variable name does with
+// it: values its templates interpolate and its validation rules.
+func (s *shape) annotate(cfg *config, name string) {
+	for _, r := range cfg.TemplateRefs[name] {
+		if n := s.lookup(r.Path); n != nil && n.usedIn == "" {
+			n.usedIn = r.File
+		}
+	}
+	for _, v := range cfg.Variables[name].Validations {
+		if v.Message == "" {
+			continue
+		}
+		for _, p := range v.Paths {
+			if n := s.lookup(p); n != nil && !slices.Contains(n.notes, v.Message) {
+				n.notes = append(n.notes, v.Message)
+			}
+		}
+	}
+}
+
 // varShape builds the shape of variable name of cfg: its own type, or for
 // an untyped variable the types of the module inputs it is passed to
 // (settings = var.x, service = var.x.service), followed down nested
@@ -150,12 +194,16 @@ func varShape(cfg *config, name string, depth int) *shape {
 			}
 		}
 	}
+	s.annotate(cfg, name)
 	return s
 }
 
-// needed reports whether s is written without All: it must be set, or
-// the root module reads it (a switch such as job_enabled).
-func (s *shape) needed() bool { return s.required || s.used }
+// needed reports whether s is written without All: it must be set, it
+// switches a module on or off, or a template reads it while it has no
+// default (null makes templatefile fail).
+func (s *shape) needed() bool {
+	return s.required || s.toggle || (s.usedIn != "" && s.def == cty.NilVal)
+}
 
 // hasNeeded reports whether something below s is needed.
 func (s *shape) hasNeeded() bool {
@@ -165,21 +213,6 @@ func (s *shape) hasNeeded() bool {
 		}
 	}
 	return false
-}
-
-// markUsed marks the attributes the root module references (var.x.a.b).
-func (s *shape) markUsed(refs [][]string) {
-	for _, path := range refs {
-		n := s
-		for _, p := range path {
-			c, ok := n.attrs[p]
-			if !ok {
-				break
-			}
-			c.used = true
-			n = c
-		}
-	}
 }
 
 // isVaultRef reports whether s is the object consul_to_json makes of a
@@ -207,6 +240,19 @@ func Scaffold(dir string, opt ScaffoldOptions) ([]byte, error) {
 	if err != nil {
 		return nil, err
 	}
+	// Attributes a module count/for_each reads: the switches of the root.
+	toggles := map[string][][]string{}
+	for _, call := range cfg.Calls {
+		if call.CountExpr == nil {
+			continue
+		}
+		for _, tr := range call.CountExpr.Variables() {
+			if name, path, ok := splitVarTraversal(tr); ok && len(path) > 0 {
+				toggles[name] = append(toggles[name], path)
+			}
+		}
+	}
+
 	body := &yaml.Node{Kind: yaml.MappingNode}
 	var skipped []string
 	type entry struct {
@@ -229,13 +275,17 @@ func Scaffold(dir string, opt ScaffoldOptions) ([]byte, error) {
 		}
 		s.applyDefault(v.Default)
 		s.required = !v.hasDefault
-		s.markUsed(cfg.Refs[name])
+		for _, p := range toggles[name] {
+			if n := s.lookup(p); n != nil {
+				n.toggle = true
+			}
+		}
 		if !opt.All && !s.required && !s.hasNeeded() {
 			continue
 		}
 		entries = append(entries, entry{name, s})
 	}
-	for _, e := range sortEntries(entries, func(e entry) (string, bool) { return e.name, e.s.isObject() && !e.s.isVaultRef() }) {
+	for _, e := range sortEntries(entries, func(e entry) (string, bool) { return e.name, e.s.isObject() }) {
 		writeShape(body, e.name, e.s, []string{e.name}, opt)
 	}
 
@@ -289,23 +339,35 @@ func sortEntries[T any](items []T, key func(T) (string, bool)) []T {
 	return out
 }
 
+// headComment joins comment lines (without "#") for a key.
+func headComment(lines ...string) string {
+	var out []string
+	for _, l := range lines {
+		for _, part := range strings.Split(strings.TrimSpace(l), "\n") {
+			if part = strings.TrimSpace(part); part != "" {
+				out = append(out, "# "+part)
+			}
+		}
+	}
+	return strings.Join(out, "\n")
+}
+
 // writeShape adds name: <value or mapping> to m.
 func writeShape(m *yaml.Node, name string, s *shape, path []string, opt ScaffoldOptions) {
 	key := &yaml.Node{Kind: yaml.ScalarNode, Value: name}
-	if len(path) == 1 && s.desc != "" {
-		key.HeadComment = "# " + strings.ReplaceAll(strings.TrimSpace(s.desc), "\n", "\n# ")
+	var comments []string
+	if len(path) == 1 {
+		comments = append(comments, s.desc)
+	}
+	for _, n := range s.notes {
+		comments = append(comments, "validation: "+n)
 	}
 	if s.isVaultRef() {
-		val := scalar("~")
-		val.LineComment = "# '#vaultPath <path>' or '#vaultSecret <path>'"
-		if s.required {
-			val.LineComment += ", required"
-		}
-		m.Content = append(m.Content, key, val)
-		return
+		comments = append(comments, fmt.Sprintf("or instead of these three lines: %s: '#vaultPath <path>' (or '#vaultSecret <path>')", name))
 	}
+	key.HeadComment = headComment(comments...)
 	if !s.isObject() {
-		m.Content = append(m.Content, key, leafNode(s))
+		m.Content = append(m.Content, key, leafNode(s, opt))
 		return
 	}
 	sub := &yaml.Node{Kind: yaml.MappingNode}
@@ -330,7 +392,12 @@ func writeShape(m *yaml.Node, name string, s *shape, path []string, opt Scaffold
 	if len(attrs) == 0 && providedOnly {
 		return
 	}
-	for _, a := range sortEntries(attrs, func(a attr) (string, bool) { return a.name, a.s.isObject() && !a.s.isVaultRef() }) {
+	order := func(a attr) (string, bool) { return a.name, a.s.isObject() }
+	if s.isVaultRef() {
+		// mount_point, path, secret: in the order consul_to_json writes them.
+		order = func(a attr) (string, bool) { return a.name, false }
+	}
+	for _, a := range sortEntries(attrs, order) {
 		writeShape(sub, a.name, a.s, append(slices.Clone(path), a.name), opt)
 	}
 	if len(sub.Content) == 0 {
@@ -343,18 +410,23 @@ func scalar(v string) *yaml.Node { return &yaml.Node{Kind: yaml.ScalarNode, Valu
 
 // leafNode returns the YAML value of a leaf: its default, or ~ with a
 // comment when it has to be filled in.
-func leafNode(s *shape) *yaml.Node {
+func leafNode(s *shape, opt ScaffoldOptions) *yaml.Node {
 	typ := "any"
 	if s.ty != cty.NilType && s.ty != cty.DynamicPseudoType {
 		typ = typeexpr.TypeString(s.ty)
 	}
 	if s.def == cty.NilVal || s.def.IsNull() || !s.def.IsKnown() {
-		n := scalar("~")
-		if s.required {
-			n.LineComment = "# " + typ + ", required"
-		} else {
-			n.LineComment = "# " + typ + ", optional, no default"
+		parts := []string{typ}
+		switch {
+		case !s.required && s.usedIn != "":
+			parts = append(parts, "optional, but read by "+s.usedIn)
+		case !s.required:
+			parts = append(parts, "optional, no default")
+		case opt.All:
+			parts = append(parts, "required") // without All everything shown is required
 		}
+		n := scalar("~")
+		n.LineComment = "# " + strings.Join(parts, ", ")
 		return n
 	}
 	v := s.def

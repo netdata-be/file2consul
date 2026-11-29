@@ -27,6 +27,14 @@ type config struct {
 	// Pure var traversals used as module arguments are in Calls instead.
 	Refs     map[string][][]string
 	Warnings []string
+
+	// TemplateRefs holds, per variable name, the attribute paths that
+	// templatefile() templates interpolate (var = local.settings, with
+	// ${var.service.auth.allowed_issuers} in the template).
+	TemplateRefs map[string][]templateRef
+
+	locals        map[string]hclsyntax.Expression
+	templateCalls []*hclsyntax.FunctionCallExpr
 }
 
 type variable struct {
@@ -38,6 +46,7 @@ type variable struct {
 	Sensitive   bool
 	Nullable    bool
 	Description string
+	Validations []validation
 	Primitive   bool // type is a primitive type: TF_VAR_ values are raw strings
 	hasDefault  bool
 }
@@ -78,6 +87,7 @@ var variableSchema = &hcl.BodySchema{
 		{Name: "type"}, {Name: "default"}, {Name: "sensitive"}, {Name: "nullable"},
 		{Name: "description"}, {Name: "ephemeral"},
 	},
+	Blocks: []hcl.BlockHeaderSchema{{Type: "validation"}},
 }
 
 // configFiles lists the configuration files of dir. OpenTofu x.tofu replaces
@@ -121,7 +131,8 @@ func loadConfig(dir string, depth int) (*config, error) {
 	if len(files) == 0 {
 		return nil, fmt.Errorf("%s: no .tf or .tofu files found", dir)
 	}
-	cfg := &config{Dir: dir, Variables: map[string]*variable{}, Refs: map[string][][]string{}}
+	cfg := &config{Dir: dir, Variables: map[string]*variable{}, Refs: map[string][][]string{},
+		TemplateRefs: map[string][]templateRef{}, locals: map[string]hclsyntax.Expression{}}
 	parser := hclparse.NewParser()
 	for _, name := range files {
 		path := filepath.Join(dir, name)
@@ -139,6 +150,7 @@ func loadConfig(dir string, depth int) (*config, error) {
 			return nil, err
 		}
 	}
+	cfg.resolveTemplates()
 	return cfg, nil
 }
 
@@ -165,6 +177,7 @@ func (cfg *config) addFile(f *hcl.File, name string, depth int) error {
 	}
 	if body, ok := f.Body.(*hclsyntax.Body); ok {
 		cfg.scanBody(body, true)
+		cfg.collectTemplates(body)
 	} else {
 		cfg.Warnings = append(cfg.Warnings, fmt.Sprintf("%s: references in JSON configuration are not scanned", filepath.Join(cfg.Dir, name)))
 	}
@@ -191,6 +204,11 @@ func decodeVariable(b *hcl.Block) (*variable, error) {
 			return nil, diags
 		}
 		v.Default, v.hasDefault = val, true
+	}
+	for _, b := range content.Blocks {
+		if b.Type == "validation" {
+			v.Validations = append(v.Validations, decodeValidation(b, v.Name))
+		}
 	}
 	if attr, ok := content.Attributes["description"]; ok {
 		if val, d := attr.Expr.Value(nil); !d.HasErrors() && val.Type() == cty.String && val.IsKnown() && !val.IsNull() {
