@@ -41,7 +41,7 @@ Flag names are case-insensitive (`-ENV` and `-env` both work). Run `file2consul 
 
 | Flag | Meaning |
 |---|---|
-| `-in` | **Required.** Input files or directories, separated by `-pathdelim`. Processed in order; later keys override earlier ones (inheritance). Directories are read in file-name order; hidden files, sub-directories and files used as an `@include` target (e.g. a certificate) are skipped. |
+| `-in` | **Required.** Input files or directories, separated by `-pathdelim`. Processed in order; later keys override earlier ones (inheritance). Directories are read in file-name order; hidden files, sub-directories and files used as an `@include` target (e.g. a certificate) are skipped. Data files (`.json`, `.pem`, `.crt`, `.key`, `.xml`, `.toml`, `.md`, …) in a directory that no key includes are skipped with a warning (an error with `-strict`). |
 | `-exclude` | Glob pattern for files to skip in input directories, matched on the file name or `dir/name`, e.g. `-exclude='*.md' -exclude='*.bak'`. Repeatable or comma-separated. Files named directly in `-in` are always read. |
 | `-uri` | Consul server(s), separated by `-pathdelim`. Default `http://127.0.0.1:8500`. `NONE` loads and checks the input without contacting Consul. |
 | `-env`, `-company`, `-appname` | Values for `{env}`, `{company}`, `{appname}`. |
@@ -62,6 +62,7 @@ Flag names are case-insensitive (`-ENV` and `-env` both work). Run `file2consul 
 | `-pathdelim` | Separator for `-in` and `-uri`. Default `::`. |
 | `-gitlab` | GitLab CI output, see [GitLab CI](#gitlab-ci). Also enables audit records and locking. |
 | `-audit-prefix` | Write an [audit record](#audit-records) under this Consul prefix for every run that changes something. Default with `-gitlab`: `file2consul/audit/`; `NONE` turns it off. |
+| `-impact` | Show how the [consul_to_json output](#consul_to_json-impact) of `-prefix` changes, per changed key (default on with `-gitlab`, `-report` or `-mr-comment`; `-impact=false` turns it off). |
 | `-report=file` | Write a Markdown summary for a merge request (see [Merge-request summary](#merge-request-summary)). The file name is interpolated. |
 | `-mr-comment` | Post that summary as a comment on the merge request (GitLab, needs `GITLAB_TOKEN`). |
 | `-lock-prefix` | Lock each `-prefix` in Consul under this prefix (see [Locking](#locking)). Default with `-gitlab`: `file2consul/locks/`; `NONE` turns it off. |
@@ -75,7 +76,7 @@ Flag names are case-insensitive (`-ENV` and `-env` both work). Run `file2consul 
 | `-version` | Print the version and exit. |
 | `-cache` | Deprecated, ignored. |
 
-The Consul token is read from `CONSUL_HTTP_TOKEN`.
+The Consul token is read from `CONSUL_HTTP_TOKEN`. TLS: `CONSUL_CACERT` adds a CA, `CONSUL_HTTP_SSL_VERIFY=false` disables verification (for Vault: `VAULT_CACERT`, `VAULT_SKIP_VERIFY`). Reads are retried 3 times on network errors, 429 and 5xx (with a warning); writes and logins never.
 
 **Exit codes:** `0` success, `1` error (input errors, Consul errors, conflicts), `2` usage error.
 
@@ -113,7 +114,7 @@ Words are split on `_`, `-`, `.` and camelCase, so `db_url`, `apiEndpoint` and `
 
 ### Consul references
 
-A value line `#includeConsulKey <path>` refers to a key or folder in the same Consul (further words are ignored). file2consul checks every reference against the state **after this run**, before anything is written (also with `-dryrun`):
+A value `#includeConsulKey <path>` refers to a key or folder in the same Consul (further words are ignored); it may also be a string inside a JSON/YAML value or the decoded text of `#base64`. file2consul checks every reference against the state **after this run**, before anything is written (also with `-dryrun`):
 
 | Referenced path | Result |
 |---|---|
@@ -127,9 +128,37 @@ A value line `#includeConsulKey <path>` refers to a key or folder in the same Co
 
 Loops between keys (`a` → `b` → `a`) are reported as a warning. `-consul-ref-check=false` turns the check off.
 
+### Directives
+
+Values are read by tools such as [consul_to_json](cmd/consul_to_json). Both tools use the Go package [`pkg/consulvalue`](pkg/consulvalue) to interpret them, so file2consul checks values with exactly the rules the reader applies:
+
+* `#includeConsulKey`, `#vaultPath`, `#vaultSecret` and `#base64` may be the whole value, one line of a multi-line value, or a string inside a JSON/YAML value (`["#includeConsulKey a/b"]`).
+* For path directives the first word after the keyword is the path; further words are ignored. `#base64` must decode to UTF-8 text; that text may itself be a directive.
+* Besides the directive line, a value may only contain empty lines and `#` comments.
+
+These are **errors** (nothing is written): two directives in one value, a directive mixed with other text, a directive without argument, a misspelled keyword (`#includeconsulkey`), a directive in a YAML comment (`key: #vaultSecret x`) and invalid `#base64`.
+
+How consul_to_json types values (`1.10`, `0755` and `yes` stay text, `42`, `1.5` and `true` do not) is described in [cmd/consul_to_json](cmd/consul_to_json#values).
+
+### Keys that are also a folder
+
+Consul allows `app/db = x` next to `app/db/host = y`, but a reader that builds a tree (consul_to_json, JSON) can only use this when `app/db` becomes a map. The keys below it are then added to that map ("include and extend"):
+
+```
+{path}/svc/rabbitmq          = #includeConsulKey {path}/services/rabbitmq
+{path}/svc/rabbitmq/exchange = events
+```
+
+file2consul checks the state after the run, before anything is written. A key with keys below it is fine when its value is a JSON/YAML mapping or an `#includeConsulKey` of a folder (also through another include). Otherwise:
+
+* a conflict involving a key from the configuration is an **error**;
+* a conflict between two keys that are only in Consul is a warning;
+* an include target that cannot be read (ACL) is a warning (error with `-strict`);
+* keys with an empty value, folder markers (`app/db/`) and keys deleted by `-prune` are ignored.
+
 ### Vault references
 
-Values can refer to Vault with a line starting with `#vaultSecret` or `#vaultPath`:
+Values can refer to Vault with `#vaultSecret` or `#vaultPath` (see [Directives](#directives) for where they may appear):
 
 ```
 app/keycloak=#vaultSecret secrets/bootstrap/keycloak/service_account
@@ -145,7 +174,7 @@ Vault is only contacted when at least one value contains `#vaultSecret` or `#vau
 
 If file2consul cannot log in (no `VAULT_ADDR`, no `VAULT_TOKEN` and no `-vault-role`, or the GitLab JWT login fails), it warns once at the start (`skipping Vault validation: …`) and skips the Vault check; this stays a warning, also with `-strict`. Once logged in, a reference that does not exist is an **error**: the run stops and reports the key and file:line. A reference that cannot be checked (no permission, not a KV engine) is a warning, an error with `-strict`. Every path is checked once per run.
 
-Secret values are never read: KV v2 is checked via the `metadata` endpoint, KV v1 via a `LIST` of the parent folder. The mount and KV version are found with `sys/internal/ui/mounts`, so no `sys/mounts` permission is needed. The token needs `read`/`list` on `<mount>/metadata/*` (KV v2) or `list` on the folders (KV v1).
+Secret values are never read: KV v2 is checked via the `metadata` endpoint, KV v1 via a `LIST` of the parent folder. consul_to_json uses the same check ([`pkg/vault`](pkg/vault)). The mount and KV version are found with `sys/internal/ui/mounts`, so no `sys/mounts` permission is needed. The token needs `read`/`list` on `<mount>/metadata/*` (KV v2) or `list` on the folders (KV v1).
 
 Connection settings come from the usual Vault variables: `VAULT_ADDR` (required), `VAULT_TOKEN`, `VAULT_NAMESPACE`, `VAULT_CACERT`. Without `VAULT_TOKEN`, file2consul logs in with the GitLab job's ID token via the JWT auth method:
 
@@ -290,6 +319,22 @@ consul-apply:
 
 The summary contains the values that change, like the job log: keep that in mind for secrets.
 
+### consul_to_json impact
+
+A change to one key can end up in many places of the document [consul_to_json](cmd/consul_to_json) builds, because of `#includeConsulKey`. With `-impact` (default with `-gitlab`, `-report` or `-mr-comment`) file2consul builds that document for `-prefix` before and after the run, with the same code as consul_to_json, and lists the values that change, grouped by the key that causes them:
+
+```
+consul_to_json output of customers/acme/iot/config/uat: 31 value(s) change
+  ~ services/rabbitmq/hostname  -> 30 value(s)
+      gateway-a/service/rabbitmq/hostname: "mq-old.example.internal" -> "mq-new.example.internal"
+      gateway-b/service/rabbitmq/hostname: "mq-old.example.internal" -> "mq-new.example.internal"
+      ... 28 more
+  ~ gateway-c/job_enabled  -> 1 value(s)
+      gateway-c/job_enabled: true -> false
+```
+
+The merge-request summary gets the same as a table. Vault references are not resolved for this (the Vault check runs separately), and keys outside `-prefix` that are included are read from Consul.
+
 ### Audit records
 
 Consul does not record who changed a key. With `-gitlab` (or an explicit `-audit-prefix`) file2consul keeps its own audit trail in Consul, below `file2consul/audit/`:
@@ -380,6 +425,10 @@ Drift detection works because file2consul stores a fingerprint (FNV-64a hash of 
 
 **First run.** Keys written by older versions or by hand have no fingerprint yet, so file2consul cannot tell whether a difference comes from the files or from a manual edit. Such keys are shown as `(changed, not tracked yet)` instead of `DRIFT`. The first run without `-dryrun` writes the fingerprints (also on unchanged keys); from then on a change in the files is shown as `config changed` and a manual edit as `DRIFT`. Either way the value from the files is written.
 
+### consul_to_json
+
+Turns a Consul tree into a JSON/YAML document (e.g. Terraform tfvars) and resolves the directives above. `consul_to_json tf-explain` shows per Terraform/OpenTofu module where every variable and attribute comes from (Consul key, env var, tfvars file or default), which Consul values are unused and which fail type conversion. See [cmd/consul_to_json](cmd/consul_to_json).
+
 ### consul2file
 
 Exports the keys below a prefix to a local `key=value` file, sorted by key, in one request:
@@ -467,7 +516,7 @@ git clone https://github.com/netdata-be/file2consul.git
 
 * To Download using your browser, open the following URI  https://github.com/netdata-be/file2consul/archive/master.zip   Once downloaded save in your desired directory and unzip.    You will need to be able to open a shell at that directory
 
-* Build all executables into the current directory with `go build -o . ./cmd/...` (or run [makeGO.sh](makeGO.sh) on Linux/macOS, [makeGO.bat](makeGO.bat) on Windows). This produces `file2consul` and `consul2file` (`.exe` on Windows).
+* Build all executables into the current directory with `go build -o . ./cmd/...` (or run [makeGO.sh](makeGO.sh) on Linux/macOS, [makeGO.bat](makeGO.bat) on Windows). This produces `file2consul`, `consul2file` and `consul_to_json` (`.exe` on Windows).
 * Or install directly: `go install github.com/netdata-be/file2consul/cmd/file2consul@latest`
 * `file2consul -version` prints the version the binary was built from.
 * Run the tests with `go test ./...`. The Consul integration test runs only when `F2C_TEST_CONSUL` points at a Consul server, e.g. `F2C_TEST_CONSUL=http://127.0.0.1:8500 go test ./...` against `consul agent -dev`.
@@ -475,7 +524,7 @@ git clone https://github.com/netdata-be/file2consul.git
 
 #### Docker
 
-CI publishes a multi-arch image (linux/amd64, linux/arm64) to the GitHub Container Registry on every push to `master` (`latest`, `master`, `sha-…`) and for `v*` tags (`1.2.3`, `1.2`, `1`). It contains `file2consul` and `consul2file` in `/bin`.
+CI publishes a multi-arch image (linux/amd64, linux/arm64) to the GitHub Container Registry on every push to `master` (`latest`, `master`, `sha-…`) and for `v*` tags (`1.2.3`, `1.2`, `1`). It contains `file2consul`, `consul2file` and `consul_to_json` (plus a `get_vault_token` symlink) in `/bin`. The binaries are static, so other images can copy them: `COPY --from=ghcr.io/netdata-be/file2consul:1.4.0 /bin/consul_to_json /bin/`.
 
 ```sh
 docker run --rm -v "$PWD/data:/data" -w / -e CONSUL_HTTP_TOKEN \
@@ -488,7 +537,12 @@ Build locally from the repository root: `docker build -f docker/Dockerfile -t fi
 
 
 
-* [cmd/file2consul](cmd/file2consul) main program, [cmd/consul2file](cmd/consul2file) export Consul to a file
+* [cmd/file2consul](cmd/file2consul) main program, [cmd/consul2file](cmd/consul2file) export Consul to a file, [cmd/consul_to_json](cmd/consul_to_json) Consul tree to JSON/tfvars
+* [pkg/consulvalue](pkg/consulvalue) value grammar shared by file2consul and its readers (types, directives)
+* [pkg/vault](pkg/vault) Vault client: reference check (KV v1/v2, metadata only), JWT login, Consul tokens
+* [pkg/tfexplain](pkg/tfexplain) analysis of Terraform/OpenTofu variables against tfvars (used by `consul_to_json tf-explain`)
+* [internal/render](internal/render) the consul_to_json document builder, shared with file2consul `-impact`
+* [internal/httpx](internal/httpx) HTTP client with TLS settings from the environment and retries
 * [internal/config](internal/config) property file loading, interpolation and output files
 * [internal/consul](internal/consul) Consul client (recursive read, batched check-and-set writes)
 * [internal/diff](internal/diff) diff output with word highlighting
