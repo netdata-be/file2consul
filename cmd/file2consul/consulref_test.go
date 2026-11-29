@@ -2,11 +2,15 @@ package main
 
 import (
 	"bytes"
+	"encoding/base64"
+	"encoding/json"
 	"net/http"
 	"net/http/httptest"
 	"os"
 	"reflect"
+	"sort"
 	"strings"
+	"sync/atomic"
 	"testing"
 
 	"github.com/netdata-be/file2consul/internal/cli"
@@ -59,6 +63,96 @@ func TestConsulRefPermissionDenied(t *testing.T) {
 	o.strict = true
 	if checkConsulRefs(desired, map[string]consul.Entry{}, nil, nil, "app/", consul.NewClient(srv.URL, ""), nil, o, log) {
 		t.Fatal("-strict: permission denied must be an error")
+	}
+}
+
+// prefetchConsul serves kv for GET ?keys and txn get-tree; with denyTxn
+// every transaction is refused (403), like an ACL on one of its paths.
+func prefetchConsul(t *testing.T, kv map[string]string, denyTxn bool) (*httptest.Server, *atomic.Int64, *atomic.Int64) {
+	var txns, gets atomic.Int64
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		under := func(p string) []string {
+			var keys []string
+			for k := range kv {
+				if strings.HasPrefix(k, p) {
+					keys = append(keys, k)
+				}
+			}
+			sort.Strings(keys)
+			return keys
+		}
+		switch {
+		case r.URL.Path == "/v1/txn":
+			txns.Add(1)
+			if denyTxn {
+				w.WriteHeader(http.StatusForbidden)
+				return
+			}
+			var ops []struct{ KV struct{ Verb, Key string } }
+			json.NewDecoder(r.Body).Decode(&ops)
+			var results []any
+			for _, op := range ops {
+				for _, k := range under(op.KV.Key) {
+					results = append(results, map[string]any{"KV": map[string]any{"Key": k, "Value": base64.StdEncoding.EncodeToString([]byte(kv[k]))}})
+				}
+			}
+			json.NewEncoder(w).Encode(map[string]any{"Results": results})
+		case strings.HasPrefix(r.URL.Path, "/v1/kv/") && r.URL.Query().Has("keys"):
+			gets.Add(1)
+			keys := under(strings.TrimPrefix(r.URL.Path, "/v1/kv/"))
+			if len(keys) == 0 {
+				w.WriteHeader(http.StatusNotFound)
+				return
+			}
+			json.NewEncoder(w).Encode(keys)
+		default:
+			gets.Add(1)
+			w.WriteHeader(http.StatusNotFound)
+		}
+	}))
+	t.Cleanup(srv.Close)
+	return srv, &txns, &gets
+}
+
+func TestConsulRefsPrefetch(t *testing.T) {
+	kv := map[string]string{
+		"shared/svc-a/image_tag": "1.0",
+		"shared/svc-b/image_tag": "2.0",
+		"shared/folder/x":        "1",
+	}
+	desired := map[string]string{
+		"app/a":   "#includeConsulKey shared/svc-a/image_tag",
+		"app/b":   "#includeConsulKey shared/svc-b/image_tag",
+		"app/c":   "#includeConsulKey shared/folder",
+		"app/d":   "#includeConsulKey shared/svc-a/image_tag", // same target twice
+		"app/own": "#includeConsulKey app/a",                  // inside -prefix: no request
+	}
+	for _, deny := range []bool{false, true} {
+		srv, txns, gets := prefetchConsul(t, kv, deny)
+		var buf bytes.Buffer
+		log := cli.NewLogger(&buf, false, false)
+		if !checkConsulRefs(desired, map[string]consul.Entry{}, nil, nil, "app/", consul.NewClient(srv.URL, ""), nil, &options{}, log) {
+			t.Fatalf("denyTxn=%v: check failed: %s", deny, buf.String())
+		}
+		wantGets := int64(0)
+		if deny {
+			wantGets = 3 // fallback: one lookup per distinct outside target
+		}
+		if txns.Load() != 1 || gets.Load() != wantGets {
+			t.Errorf("denyTxn=%v: %d txn(s), %d GET(s); want 1 txn, %d GETs", deny, txns.Load(), gets.Load(), wantGets)
+		}
+	}
+
+	// A missing target is still reported after a prefetch.
+	desired["app/e"] = "#includeConsulKey shared/missing"
+	srv, _, gets := prefetchConsul(t, kv, false)
+	var buf bytes.Buffer
+	log := cli.NewLogger(&buf, false, false)
+	if checkConsulRefs(desired, map[string]consul.Entry{}, nil, nil, "app/", consul.NewClient(srv.URL, ""), nil, &options{}, log) {
+		t.Fatal("missing target must fail the check")
+	}
+	if !strings.Contains(buf.String(), `msg="Consul reference does not exist" key=app/e`) || gets.Load() != 0 {
+		t.Fatalf("GETs=%d log=%s", gets.Load(), buf.String())
 	}
 }
 

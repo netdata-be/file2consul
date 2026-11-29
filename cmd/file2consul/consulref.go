@@ -45,6 +45,59 @@ type refState struct {
 	prefix  string
 	client  *consul.Client
 	outside map[string][]string // listed keys for paths outside prefix (cache)
+
+	fetched       []string                // outside prefixes read by prefetch
+	outsideValues map[string]consul.Entry // entries below fetched
+}
+
+// prefetch reads the given paths outside -prefix in a few read-only
+// transactions instead of one request per path. It is only an
+// optimisation: when the transaction fails (e.g. an ACL denies one path)
+// the paths are looked up one by one, which reports each failure.
+func (s *refState) prefetch(paths []string) {
+	var todo []string
+	seen := map[string]bool{}
+	for _, p := range paths {
+		if strings.HasPrefix(p+"/", s.prefix) || seen[p] || s.covered(p) {
+			continue
+		}
+		if _, cached := s.outside[p]; cached {
+			continue
+		}
+		seen[p] = true
+		todo = append(todo, p)
+	}
+	if len(todo) < 2 || s.client == nil {
+		return
+	}
+	tree, err := s.client.GetTrees(todo)
+	if err != nil {
+		return
+	}
+	if s.outsideValues == nil {
+		s.outsideValues = map[string]consul.Entry{}
+	}
+	maps.Copy(s.outsideValues, tree)
+	s.fetched = append(s.fetched, todo...)
+	for _, p := range todo {
+		keys := []string{} // non-nil: cached, also when nothing is there
+		for k := range tree {
+			if strings.HasPrefix(k, p) { // a plain string prefix, like ListKeys
+				keys = append(keys, k)
+			}
+		}
+		s.outside[p] = keys
+	}
+}
+
+// covered reports whether every key starting with p was read by prefetch.
+func (s *refState) covered(p string) bool {
+	for _, f := range s.fetched {
+		if strings.HasPrefix(p, f) {
+			return true
+		}
+	}
+	return false
 }
 
 // lookup returns whether path exists as a key or folder after the run,
@@ -73,6 +126,10 @@ func (s *refState) value(key string) (string, bool, error) {
 	if strings.HasPrefix(key+"/", s.prefix) {
 		return "", false, nil
 	}
+	if s.covered(key) {
+		e, ok := s.outsideValues[key]
+		return e.Value, ok, nil
+	}
 	entries, err := s.client.GetKeys([]string{key})
 	if err != nil {
 		return "", false, err
@@ -100,6 +157,15 @@ func (s *refState) find(path string, matches func(string) bool) (exists, onlyPru
 	} else {
 		// Outside -prefix: not read yet. Keys there are never pruned.
 		cached, ok := s.outside[path]
+		if !ok && s.covered(path) {
+			for k := range s.outsideValues {
+				if strings.HasPrefix(k, path) {
+					cached = append(cached, k)
+				}
+			}
+			ok = true
+			s.outside[path] = cached
+		}
 		if !ok {
 			if cached, err = s.client.ListKeys(path); err != nil {
 				return false, false, err
@@ -137,6 +203,11 @@ func checkConsulRefs(desired map[string]string, current map[string]consul.Entry,
 		return true
 	}
 	st := newRefState(desired, current, kept, plan, prefix, client)
+	paths := make([]string, len(refs))
+	for i, r := range refs {
+		paths[i] = r.path
+	}
+	st.prefetch(paths)
 	ok := true
 	checked := 0
 	for _, r := range refs {
