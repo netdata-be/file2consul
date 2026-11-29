@@ -39,4 +39,6 @@ FROM ${REGISTRY}/alpine:${ALPINE_VERSION}
 
 RUN apk add --no-cache ca-certificates
 
-COPY --from=build /out/file2consul /out/consul2file /bin/
+COPY --from=build /out/file2consul /out/consul2file /out/consul_to_json /bin/
+# get_vault_token is the vault-login mode of consul_to_json.
+RUN ln -s consul_to_json /bin/get_vault_token
