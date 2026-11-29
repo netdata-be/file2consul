@@ -378,6 +378,7 @@ func run(cfg *config, log *logger) (int, error) {
 	if err := b.prefetchIncludes(cfg.basepath); err != nil {
 		log.Debugf("Prefetch failed, falling back to lazy reads: %v", err)
 	}
+	b.prefetchVault()
 	built, found, err := b.build(cfg.basepath)
 	if err != nil {
 		var fe *fatalError

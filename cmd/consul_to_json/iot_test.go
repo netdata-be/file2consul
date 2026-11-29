@@ -10,6 +10,7 @@ import (
 	"os"
 	"sort"
 	"strings"
+	"sync/atomic"
 	"testing"
 
 	f2cconfig "github.com/netdata-be/file2consul/internal/config"
@@ -57,14 +58,22 @@ func TestRealWorldIOTConfig(t *testing.T) {
 
 			srv, _ := fakeConsul(t, kv)
 			b := newTestBuilder(srv)
-			vs := permissiveVault(t)
+			vs, vaultRequests := permissiveVault(t)
 			b.vault.api.Addr = vs.URL
 			if err := b.prefetchIncludes(prefix); err != nil {
 				t.Fatal(err)
 			}
+			b.prefetchVault()
+			if vaultRequests.Load() == 0 {
+				t.Fatal("prefetchVault checked no references")
+			}
+			before := vaultRequests.Load()
 			got, found, err := b.build(prefix)
 			if err != nil || !found {
 				t.Fatalf("build: found=%v err=%v", found, err)
+			}
+			if n := vaultRequests.Load() - before; n != 0 {
+				t.Errorf("build sent %d Vault request(s) after prefetchVault, want 0", n)
 			}
 			if b.Warnings {
 				t.Errorf("unexpected warnings (see the log above)")
@@ -149,8 +158,10 @@ func jsonDiff(a, b any, path string, out map[string][2]any) {
 
 // permissiveVault: every path below a KV v2 mount named after its first
 // segment exists as a secret (dummy Vault for the fixture).
-func permissiveVault(t *testing.T) *httptest.Server {
+func permissiveVault(t *testing.T) (*httptest.Server, *atomic.Int64) {
+	var requests atomic.Int64
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		requests.Add(1)
 		p := strings.TrimPrefix(r.URL.Path, "/v1/")
 		switch {
 		case strings.HasPrefix(p, "sys/internal/ui/mounts/"):
@@ -163,5 +174,5 @@ func permissiveVault(t *testing.T) *httptest.Server {
 		}
 	}))
 	t.Cleanup(srv.Close)
-	return srv
+	return srv, &requests
 }

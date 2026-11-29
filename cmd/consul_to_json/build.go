@@ -5,6 +5,7 @@ import (
 	"regexp"
 
 	"github.com/netdata-be/file2consul/internal/render"
+	"github.com/netdata-be/file2consul/pkg/consulvalue"
 )
 
 // Used only to discover include targets up front (prefetch). Over-matching
@@ -49,6 +50,26 @@ func typeName(v any) string {
 		return "float"
 	}
 	return render.TypeName(v)
+}
+
+// prefetchVault checks every Vault reference in the Consul entries loaded
+// so far in one concurrent round, instead of one by one during the build.
+// Run it after prefetchIncludes; references in entries read lazily later
+// are still checked when the build needs them.
+func (b *builder) prefetchVault() {
+	if b.vault == nil {
+		return
+	}
+	var dirs []consulvalue.Directive
+	for _, kv := range b.store.keys {
+		ds, _ := consulvalue.Directives(string(kv.Value)) // invalid values are reported by the build
+		for _, d := range ds {
+			if d.Kind == consulvalue.VaultPath || d.Kind == consulvalue.VaultSecret {
+				dirs = append(dirs, d)
+			}
+		}
+	}
+	b.vault.prefetch(dirs)
 }
 
 // prefetchIncludes walks the include graph starting at base and loads every

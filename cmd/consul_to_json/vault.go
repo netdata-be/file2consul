@@ -12,7 +12,7 @@ import (
 // references.
 type vaultClient struct {
 	api   *vault.Client
-	cache map[string]map[string]any
+	cache map[string]vault.Result // Directive.String() -> result
 	log   *logger
 }
 
@@ -23,7 +23,7 @@ func newVaultClient(e endpoint, token string, log *logger) (*vaultClient, error)
 	if err != nil {
 		return nil, fatalf("%v", err)
 	}
-	return &vaultClient{api: api, cache: map[string]map[string]any{}, log: log}, nil
+	return &vaultClient{api: api, cache: map[string]vault.Result{}, log: log}, nil
 }
 
 func (v *vaultClient) consulCreds(path string) (string, error) { return v.api.ConsulCreds(path) }
@@ -32,7 +32,35 @@ func (v *vaultClient) jwtLogin(mount, role, jwt string) (string, error) {
 	return v.api.LoginJWT(mount, role, jwt)
 }
 
-// check verifies a #vaultPath / #vaultSecret reference with the same
+// prefetch checks the references that are not cached yet concurrently
+// (vault.Client.CheckAll) and caches the results, so that Check, called
+// one by one while the document is built, no longer waits for Vault.
+// Results are only reported when Check asks for them: a reference in a
+// value that the build does not use is checked but never reported.
+func (v *vaultClient) prefetch(dirs []consulvalue.Directive) {
+	var refs []vault.Ref
+	var keys []string
+	seen := map[string]bool{}
+	for _, d := range dirs {
+		key := d.String()
+		if _, cached := v.cache[key]; cached || seen[key] {
+			continue
+		}
+		seen[key] = true
+		refs = append(refs, vault.Ref{Kind: vault.RefKind(d.Kind), Path: d.Path})
+		keys = append(keys, key)
+	}
+	if len(refs) == 0 {
+		return
+	}
+	start := time.Now()
+	for i, r := range v.api.CheckAll(refs, 0) {
+		v.cache[keys[i]] = r
+	}
+	v.log.Debugf("Checked %d Vault reference(s) in %s", len(refs), time.Since(start).Round(time.Millisecond))
+}
+
+// Check verifies a #vaultPath / #vaultSecret reference with the same
 // check file2consul runs before writing (package vault of file2consul):
 // the mount is looked up (KV v1 and v2, mounts with several segments),
 // KV v2 secrets are checked via metadata, so secret values are never read.
@@ -40,10 +68,11 @@ func (v *vaultClient) jwtLogin(mount, role, jwt string) (string, error) {
 // reference that cannot be checked (permission, not KV) is an error too.
 func (v *vaultClient) Check(d consulvalue.Directive) (map[string]any, error) {
 	key := d.String()
-	if res, ok := v.cache[key]; ok {
-		return copyMap(res), nil
+	r, ok := v.cache[key]
+	if !ok {
+		r = v.api.Check(vault.Ref{Kind: vault.RefKind(d.Kind), Path: d.Path})
+		v.cache[key] = r
 	}
-	r := v.api.Check(vault.Ref{Kind: vault.RefKind(d.Kind), Path: d.Path})
 	switch r.Status {
 	case vault.Exists:
 		v.log.Debugf("Vault reference exists: %s (%s)", key, r.Detail)
@@ -52,9 +81,7 @@ func (v *vaultClient) Check(d consulvalue.Directive) (map[string]any, error) {
 	default:
 		return nil, fmt.Errorf("Vault reference could not be checked: %s (%s)", key, r.Detail)
 	}
-	res := map[string]any{"mount_point": r.Mount, "secret": r.Secret, "path": d.Path}
-	v.cache[key] = res
-	return copyMap(res), nil
+	return map[string]any{"mount_point": r.Mount, "secret": r.Secret, "path": d.Path}, nil
 }
 
 func copyMap(m map[string]any) map[string]any {
