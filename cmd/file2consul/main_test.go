@@ -478,3 +478,24 @@ func TestRealWorldConfigHasNoWarnings(t *testing.T) {
 		t.Errorf("commented key or include target loaded:\n%s", got)
 	}
 }
+
+func TestInvalidDirectivesStopTheRun(t *testing.T) {
+	for in, want := range map[string]string{
+		"app/cert=#base64 !!!":                    "invalid base64",
+		"app/inc=#includeconsulkey other":         "did you mean #includeConsulKey",
+		`app/list=["#vaultSecret kv/a", "x"]`:     "", // valid: directive inside JSON
+		"app/ok=#includeConsulKey app/list extra": "",
+		"app/b64=#base64 aGVsbG8=":                "",
+	} {
+		code, _, stderr := runCmd(t, "-in="+writeInput(t, in), "-uri=NONE", "-vault-check=false")
+		if want == "" {
+			if code != 0 {
+				t.Errorf("%q: code=%d stderr=%q", in, code, stderr)
+			}
+			continue
+		}
+		if code != 1 || !strings.Contains(stderr, "invalid directive") || !strings.Contains(stderr, want) {
+			t.Errorf("%q: code=%d stderr=%q", in, code, stderr)
+		}
+	}
+}

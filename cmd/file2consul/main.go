@@ -22,6 +22,7 @@ import (
 	"github.com/netdata-be/file2consul/internal/consul"
 	"github.com/netdata-be/file2consul/internal/diff"
 	"github.com/netdata-be/file2consul/internal/values"
+	"github.com/netdata-be/file2consul/pkg/consulvalue"
 	"github.com/netdata-be/file2consul/pkg/vault"
 )
 
@@ -672,6 +673,13 @@ func checkInput(desired map[string]string, origins map[string]config.Origin, str
 		at := origins[k].String()
 		if names := append(config.Leftovers(k), config.Leftovers(desired[k])...); len(names) > 0 {
 			report("unresolved placeholder", "key", k, "placeholders", strings.Join(names, ","), "defined_at", at)
+		}
+		// Directives and #base64 must be readable by consul_to_json.
+		if _, err := consulvalue.Decode(desired[k]); err != nil {
+			for _, line := range strings.Split(err.Error(), "\n") {
+				log.Error("invalid directive", "key", k, "problem", line, "defined_at", at)
+			}
+			ok = false
 		}
 		kind := values.Detect(k, desired[k], origins[k].Include)
 		for _, p := range values.Validate(kind, desired[k], now) {

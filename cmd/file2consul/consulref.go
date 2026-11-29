@@ -8,10 +8,11 @@ import (
 
 	"github.com/netdata-be/file2consul/internal/config"
 	"github.com/netdata-be/file2consul/internal/consul"
+	"github.com/netdata-be/file2consul/pkg/consulvalue"
 )
 
 // includeDirective is the directive whose target must exist in Consul.
-const includeDirective = "#includeConsulKey"
+const includeDirective = string(consulvalue.IncludeConsulKey)
 
 // consulRef is one "#includeConsulKey <path>" line in the value of key.
 type consulRef struct {
@@ -19,17 +20,16 @@ type consulRef struct {
 	path string // referenced key or folder
 }
 
-// consulRefs returns the references in a value: every line whose first
-// word is #includeConsulKey; the second word is the path, further words
-// are ignored.
+// consulRefs returns the #includeConsulKey references in a value, with
+// the directive rules of package consulvalue: the first word after the
+// keyword is the path, also inside JSON/YAML values and #base64 payloads.
+// An invalid value yields no references; checkInput reports it.
 func consulRefs(key, value string) []consulRef {
 	var refs []consulRef
-	for _, line := range strings.Split(value, "\n") {
-		fields := strings.Fields(line)
-		if len(fields) >= 2 && fields[0] == includeDirective {
-			if p := strings.Trim(fields[1], "/"); p != "" {
-				refs = append(refs, consulRef{key: key, path: p})
-			}
+	dirs, _ := consulvalue.Directives(value)
+	for _, d := range dirs {
+		if d.Kind == consulvalue.IncludeConsulKey {
+			refs = append(refs, consulRef{key: key, path: d.Path})
 		}
 	}
 	return refs

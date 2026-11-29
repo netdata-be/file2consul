@@ -14,10 +14,19 @@ import (
 )
 
 func TestConsulRefsParsing(t *testing.T) {
-	v := "#includeConsulKey customers/acme/config/uat\nother\n  #includeConsulKey /app/folder/ extra words\n#includeConsulKeyX nope\n#includeConsulKey"
-	want := []consulRef{{"k", "customers/acme/config/uat"}, {"k", "app/folder"}}
-	if got := consulRefs("k", v); !reflect.DeepEqual(got, want) {
-		t.Fatalf("got %v want %v", got, want)
+	cases := map[string][]consulRef{
+		"#includeConsulKey customers/acme/config/uat":             {{"k", "customers/acme/config/uat"}},
+		"# comment\n  #includeConsulKey /app/folder/ extra words": {{"k", "app/folder"}},
+		`["#includeConsulKey a/b", "plain"]`:                      {{"k", "a/b"}},
+		"#includeConsulKeyX nope":                                 nil,
+		// invalid values (reported by checkInput) give no references
+		"#includeConsulKey a\nother": nil,
+		"#includeConsulKey":          nil,
+	}
+	for v, want := range cases {
+		if got := consulRefs("k", v); !reflect.DeepEqual(got, want) {
+			t.Errorf("consulRefs(%q) = %v, want %v", v, got, want)
+		}
 	}
 }
 
