@@ -215,3 +215,34 @@ func TestLoadSkipsMissingInclude(t *testing.T) {
 		t.Fatalf("origin should stay the inherited one: %+v", l.Origins["app/conf"])
 	}
 }
+
+func TestUnusedDataFiles(t *testing.T) {
+	dir := t.TempDir()
+	write := func(name, content string) {
+		if err := os.WriteFile(filepath.Join(dir, name), []byte(content), 0o644); err != nil {
+			t.Fatal(err)
+		}
+	}
+	write("app", "app/bucket=@bucket.json\napp/x=1\n")
+	write("bucket.json", `{"a": 1}`)
+	write("rules.json", "[\n  {\"alert\": \"x\"}\n]\n")
+	write("ca.PEM", "-----BEGIN CERTIFICATE-----\n")
+	write("notes.txt", "app/y=2\n") // .txt can be a property file
+	l := &Loader{Vars: NewVars(nil)}
+	got, err := l.LoadPaths([]string{dir})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got["app/x"] != "1" || got["app/y"] != "2" || got["app/bucket"] != `{"a": 1}` {
+		t.Errorf("unexpected keys: %v", got)
+	}
+	want := []string{filepath.Join(dir, "ca.PEM"), filepath.Join(dir, "rules.json")}
+	if !reflect.DeepEqual(l.Unused, want) {
+		t.Errorf("Unused = %v, want %v", l.Unused, want)
+	}
+	// A data file named directly in -in is read as before.
+	l2 := &Loader{Vars: NewVars(nil)}
+	if _, err := l2.LoadPaths([]string{filepath.Join(dir, "rules.json")}); err != nil || len(l2.Unused) != 0 {
+		t.Errorf("explicit file: err=%v unused=%v", err, l2.Unused)
+	}
+}

@@ -37,6 +37,27 @@ type Loader struct {
 	// definition of the key stays); the caller reports it and must not
 	// prune these keys.
 	Skipped []SkippedInclude
+
+	// Unused is filled by LoadPaths: data files (JSON, certificates, ...)
+	// in an input directory that no key includes with @file. They are not
+	// read as property files; the caller reports them.
+	Unused []string
+}
+
+// dataExtensions are file types that are never property or YAML input
+// files: in an input directory they are only useful as an @include target.
+var dataExtensions = map[string]bool{
+	".json": true, ".pem": true, ".crt": true, ".cer": true, ".key": true, ".p12": true,
+	".xml": true, ".toml": true, ".hcl": true, ".tf": true, ".nomad": true, ".jwt": true,
+	".b64": true, ".base64": true, ".md": true, ".csv": true, ".sql": true, ".sh": true,
+	".png": true, ".jpg": true, ".jpeg": true, ".gif": true, ".svg": true, ".pdf": true,
+	".zip": true, ".gz": true, ".tgz": true, ".tar": true,
+}
+
+// IsDataFile reports whether name has an extension of a data file (see
+// Loader.Unused).
+func IsDataFile(name string) bool {
+	return dataExtensions[strings.ToLower(filepath.Ext(name))]
 }
 
 // SkippedInclude is a key=@file line skipped because file does not exist.
@@ -136,9 +157,14 @@ func (l *Loader) LoadPaths(paths []string) (map[string]string, error) {
 	dict := make(map[string]string)
 	l.Origins = make(map[string]Origin)
 	l.Skipped = nil
+	l.Unused = nil
 	for _, in := range inputs {
 		if in.fromDir && includes[filepath.Clean(in.path)] {
 			l.log().Debug("skipping file used as @include", "path", in.path)
+			continue
+		}
+		if in.fromDir && IsDataFile(in.path) {
+			l.Unused = append(l.Unused, in.path)
 			continue
 		}
 		errs = append(errs, l.LoadFile(in.path, dict))

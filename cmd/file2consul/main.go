@@ -294,7 +294,7 @@ func run(args []string, stdout, stderr io.Writer) int {
 		desired = config.SelfInterpolate(desired, vars)
 	}
 	o.origins = loader.Origins
-	if !reportSkipped(loader.Skipped, o, log) {
+	if !reportUnused(loader.Unused, o, log) || !reportSkipped(loader.Skipped, o, log) {
 		log.Error("input check failed; nothing written to Consul")
 		return 1
 	}
@@ -848,6 +848,21 @@ func (vc *vaultCheck) check(origins map[string]config.Origin, strict bool, log *
 	}
 	log.Info("Vault references checked", "references", len(vc.refs), "verified", verified)
 	return ok
+}
+
+// reportUnused warns about data files (JSON, certificates, ...) in input
+// directories that no key includes: they are not read (errors with
+// -strict). Use -exclude to skip them silently.
+func reportUnused(unused []string, o *options, log *slog.Logger) bool {
+	for _, f := range unused {
+		args := []any{"file", f, "hint", "include it with key=@file, remove it, or skip it with -exclude"}
+		if o.strict {
+			log.Error("data file in an input directory is not used by any key", args...)
+		} else {
+			log.Warn("data file in an input directory is not used by any key; skipped", args...)
+		}
+	}
+	return !o.strict || len(unused) == 0
 }
 
 // reportSkipped warns about key=@file lines that were skipped because the
