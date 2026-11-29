@@ -375,7 +375,7 @@ func TestVaultSkippedWithoutLogin(t *testing.T) {
 	}
 }
 
-// Integration: F2C_TEST_VAULT / F2C_TEST_VAULT_TOKEN, see internal/vault.
+// Integration: F2C_TEST_VAULT / F2C_TEST_VAULT_TOKEN, see pkg/vault.
 func TestVaultReferencesIntegration(t *testing.T) {
 	addr := os.Getenv("F2C_TEST_VAULT")
 	if addr == "" {

@@ -22,7 +22,7 @@ import (
 	"github.com/netdata-be/file2consul/internal/consul"
 	"github.com/netdata-be/file2consul/internal/diff"
 	"github.com/netdata-be/file2consul/internal/values"
-	"github.com/netdata-be/file2consul/internal/vault"
+	"github.com/netdata-be/file2consul/pkg/vault"
 )
 
 const usageHeader = `Usage: file2consul -in=<paths> [flags]
