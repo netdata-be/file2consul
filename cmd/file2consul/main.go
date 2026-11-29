@@ -42,6 +42,9 @@ by -env, -company, -appname and -var name=value. Flag names are
 case-insensitive (-ENV works too). The Consul token is read from
 CONSUL_HTTP_TOKEN.
 
+"file2consul convert <paths>" converts property files to YAML input files
+(see file2consul convert -h).
+
 Flags:
 `
 
@@ -236,6 +239,9 @@ func main() {
 // run executes file2consul and returns the process exit code:
 // 0 success, 1 failure, 2 usage error.
 func run(args []string, stdout, stderr io.Writer) int {
+	if len(args) > 0 && args[0] == "convert" {
+		return runConvert(args[1:], stdout, stderr)
+	}
 	o, err := parseArgs(args, stderr)
 	if errors.Is(err, errVersion) {
 		fmt.Fprintln(stdout, "file2consul", cli.Version())

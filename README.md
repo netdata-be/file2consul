@@ -244,6 +244,18 @@ raw: '{"kept": "exactly as written"}'      # quoted: the text as is
 * Several documents (`---`) are read in order; later ones override earlier ones.
 * Merge keys (`<<: *anchor`) are not supported; plain anchors and aliases are.
 
+**Converting property files.** `file2consul convert <file or directory>...` writes a YAML file next to every property file (`app` → `app.yaml`, `app.properties` → `app.yaml`), with the same keys and values:
+
+```sh
+file2consul convert config/common config/uat     # all property files in these directories
+file2consul convert -stdout config/uat/app       # print instead of writing
+```
+
+* Key paths become nested mappings; values are quoted only where YAML needs it (`'{path}'`, `'@ca.pem'`, `'#vaultPath …'`). Comment lines are kept above the next key.
+* Every file is read back and compared with the original (keys, values and `@includes`, placeholders not interpolated). A file whose YAML would differ is not written.
+* YAML files, data files (`.json`, `.pem`, …) and `@include` targets in a directory are left alone. Existing `.yaml` files are only overwritten with `-force`.
+* The originals are kept. Remove them once the YAML is checked, otherwise `-in` reads both.
+
 ### A More complex inheritance example
 
  showing inheritance overrides with values derived from the higher order environments.   This example is one of the more complex where we are actually building an environment configuration for a individual developer but rather than specify everything we specify an order where we process first the base Template then Prod, Then UAT, then DEV and finally joes special properties.  This allows to ensure that we have all the basic settings identical to PROD and then change those as we work down through the other environments.   This helps prevent lower order environments from accidentally being different than prod.   While this does help with consistency we used the {env} in all the key names so even though some of the basic configuration came from prod we can be sure we do not accidentally change prod config values.    We also use {env} and other variables in several of the  data bodies to give vips that have similar but predictably different names differentiation so they do not conflict with prod assets.
