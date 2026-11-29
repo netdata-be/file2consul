@@ -1,0 +1,2 @@
+{PATH}/openid-configuration/issuer                = https://iot.city.example.org/auth/realms/iot
+{PATH}/openid-clients/media-frontend/redirect_url = https://iot.city.example.org/api/oidc

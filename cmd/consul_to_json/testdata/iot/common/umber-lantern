@@ -1,0 +1,24 @@
+{PATH}/umber-lantern/group_count                   = 3
+{PATH}/umber-lantern/job_enabled                   = true
+{PATH}/umber-lantern/vault_path                    = #vaultPath acme/iot/{ENV}/media
+
+{PATH}/umber-lantern/service/cpu                   = 200
+{PATH}/umber-lantern/service/mem                   = 512
+
+{PATH}/umber-lantern/service/image/name            = #includeConsulKey customers/acme/iot/acme-iot-umber-lantern/{ENV}/image_name
+{PATH}/umber-lantern/service/image/registry        = #includeConsulKey customers/acme/iot/acme-iot-umber-lantern/{ENV}/image_registry
+{PATH}/umber-lantern/service/image/tag             = #includeConsulKey customers/acme/iot/acme-iot-umber-lantern/{ENV}/image_tag
+
+{PATH}/umber-lantern/service/credentials           = #vaultPath acme/iot/{ENV}/media/credentials
+{PATH}/umber-lantern/service/tls                   = false
+
+{PATH}/umber-lantern/service/auth                  = #includeConsulKey {PATH}/services/auth
+{PATH}/umber-lantern/service/endpoints             = #includeConsulKey {PATH}/service-endpoints
+{PATH}/umber-lantern/service/hostname              = #includeConsulKey {PATH}/services/public_domain
+{PATH}/umber-lantern/service/mongodb               = #includeConsulKey {PATH}/services/mongodb
+{PATH}/umber-lantern/service/dusky-cinder          = #includeConsulKey {PATH}/services/dusky-cinder
+{PATH}/umber-lantern/service/vault_role            = #includeConsulKey {PATH}/services/vault_role
+{PATH}/umber-lantern/service/vault_url             = #includeConsulKey {PATH}/services/vault_url
+
+{PATH}/umber-lantern/service/tenant_defining_types = Regionunit
+{PATH}/umber-lantern/service/postgres/vault_path   = #vaultPath acme/iot/{ENV}/ember-cinder

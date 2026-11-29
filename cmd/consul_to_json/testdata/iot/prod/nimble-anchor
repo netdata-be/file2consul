@@ -1,0 +1,12 @@
+{PATH}/nimble-anchor/job_enabled            = true
+
+{PATH}/nimble-anchor/service/image/name     = #includeConsulKey customers/acme/iot/acme-iot-sable-garnet/{ENV}/image_name
+{PATH}/nimble-anchor/service/image/registry = #includeConsulKey customers/acme/iot/acme-iot-sable-garnet/{ENV}/image_registry
+{PATH}/nimble-anchor/service/image/tag      = #includeConsulKey customers/acme/iot/acme-iot-sable-garnet/{ENV}/image_tag
+
+{PATH}/nimble-anchor/service/service_name   = nimble-anchor-{ENV}
+{PATH}/nimble-anchor/service/vault_role     = #includeConsulKey {PATH}/services/vault_role
+{PATH}/nimble-anchor/service/vault_url      = #includeConsulKey {PATH}/services/vault_url
+{PATH}/nimble-anchor/service/auth           = #includeConsulKey {PATH}/services/auth
+
+{PATH}/nimble-anchor/service/credentials    = #vaultPath acme/iot/{ENV}/nimble-anchor/auth

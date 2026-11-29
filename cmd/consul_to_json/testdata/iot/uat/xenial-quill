@@ -1,0 +1,3 @@
+{PATH}/xenial-quill/service/hostname = acme-iot-xenial-quill-uat.service.acmenomad.consul
+
+{PATH}/xenial-quill/alertmanager     = http://acme.russet-harbor.nomadprod.example.net/alertmanager

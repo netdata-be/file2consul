@@ -1,0 +1,2 @@
+{PATH}/kestrel-yarrow/job_enabled             = true
+{PATH}/kestrel-yarrow/service/bindings_config = @bindings_config.json

@@ -1,0 +1,44 @@
+{PATH}/xenial-wharf/group_count                        = 3
+
+{PATH}/xenial-wharf/service/cpu                        = 10000
+{PATH}/xenial-wharf/service/mem                        = 2700
+
+{PATH}/xenial-wharf/service/entrypoints                = http-uat
+
+{PATH}/xenial-wharf/service/amqp_heartbeat             = 60
+
+{PATH}/xenial-wharf/service/context_broker_base_url    = https://iot-a.city.example.org
+{PATH}/xenial-wharf/service/download_url_prefix        = https://iot-a.city.example.org/iiif/2
+
+{PATH}/xenial-wharf/service/gunicorn_threads           = 10
+{PATH}/xenial-wharf/service/gunicorn_workers           = 2
+{PATH}/xenial-wharf/service/health_worker_port         = 8001
+
+{PATH}/xenial-wharf/service/xenial-juniper_logger      = 1
+{PATH}/xenial-wharf/service/xenial-juniper_url         = http://acme.logs.service.acmenomad.consul/xenial-juniper/api/v1/push
+
+{PATH}/xenial-wharf/service/otlp_endpoint              = http://alloy-otel-http.service.consul:80/v1/traces
+{PATH}/xenial-wharf/service/otlp_export_enabled        = 1
+
+{PATH}/xenial-wharf/service/s3_trusted_ca              = @s3_trusted_ca.pem
+{PATH}/xenial-wharf/service/acme_trusted_ca            = @acme_trusted_ca.pem
+
+{PATH}/xenial-wharf/service/hostname                   = iot-a.city.example.org
+
+{PATH}/xenial-wharf/service/service_name               = vmapi_uat
+{PATH}/xenial-wharf/service/mongodb                    = #includeConsulKey {PATH}/services/mongodb
+{PATH}/xenial-wharf/service/multi_bucket               = 1
+{PATH}/xenial-wharf/service/bucket_config              = @bucket_config.json
+{PATH}/xenial-wharf/service/bucket_config_vault        = #vaultPath acme/iot/{ENV}/s3/bucket_config_v2
+{PATH}/xenial-wharf/service/camera_image_downloads     = 0
+{PATH}/xenial-wharf/service/metrics_batch_timeout      = 0
+{PATH}/xenial-wharf/service/vehicle_inference_yolo     = 0
+{PATH}/xenial-wharf/service/sentry_http_proxy          = http://proxy-srv.corp.example.internal:8080
+{PATH}/xenial-wharf/service/timescale_enabled          = 1
+{PATH}/xenial-wharf/service/postgres/hosts             = #includeConsulKey {PATH}/services/postgres/hosts
+{PATH}/xenial-wharf/service/postgres/vault_path        = #vaultPath acme/iot/{ENV}/xenial-wharf/postgres
+{PATH}/xenial-wharf/service/postgres/db_name           = acme-iot-flux-cache-{ENV}
+{PATH}/xenial-wharf/service/timescale_issues_enabled   = 1
+{PATH}/xenial-wharf/service/enable_observed_by_version = 1
+{PATH}/xenial-wharf/service/enable_kc_auth             = 1
+{PATH}/xenial-wharf/service/context_broker_endpoint    = /iot-opal-yarrow/v1

@@ -1,0 +1,51 @@
+{PATH}/opal-yarrow/job_enabled                      = true
+
+{PATH}/opal-yarrow/vault_path                       = #vaultPath acme/iot/{ENV}/iot-opal-yarrow
+
+{PATH}/opal-yarrow/service/image/name               = #includeConsulKey customers/acme/iot/acme-iot-opal-yarrow/{ENV}/image_name
+{PATH}/opal-yarrow/service/image/registry           = #includeConsulKey customers/acme/iot/acme-iot-opal-yarrow/{ENV}/image_registry
+{PATH}/opal-yarrow/service/image/tag                = #includeConsulKey customers/acme/iot/acme-iot-opal-yarrow/{ENV}/image_tag
+
+{PATH}/opal-yarrow/service/name                     = iot-opal-yarrow
+{PATH}/opal-yarrow/service/path                     = /iot-opal-yarrow/v1
+
+
+{PATH}/opal-yarrow/service/dusky-cinder             = #includeConsulKey {PATH}/services/dusky-cinder
+
+{PATH}/opal-yarrow/group_count                      = 1
+
+{PATH}/opal-yarrow/service/resources/mem            = 400
+
+{PATH}/opal-yarrow/service/entrypoints              = http-uat
+{PATH}/opal-yarrow/service/hostname                 = iot-a.city.example.org
+{PATH}/opal-yarrow/service/tls                      = false
+
+{PATH}/opal-yarrow/service/gunicorn/threads         = 2
+{PATH}/opal-yarrow/service/gunicorn/workers         = 1
+
+{PATH}/opal-yarrow/service/xenial-juniper/enabled   = 1
+{PATH}/opal-yarrow/service/xenial-juniper/url       = http://acme.logs.service.acmenomad.consul/xenial-juniper/api/v1/push
+
+{PATH}/opal-yarrow/service/otlp_endpoint            = alloy-otel-http.service.consul:80/v1/traces
+{PATH}/opal-yarrow/service/otlp_export_enabled      = 0
+
+{PATH}/opal-yarrow/service/service_name             = iot-opal-yarrow
+
+{PATH}/opal-yarrow/service/vault_role               = #includeConsulKey {PATH}/services/vault_role
+{PATH}/opal-yarrow/service/vault_url                = #includeConsulKey {PATH}/services/vault_url
+{PATH}/opal-yarrow/service/auth                     = #includeConsulKey {PATH}/services/auth
+
+{PATH}/opal-yarrow/service/timescale_enabled        = 1
+{PATH}/opal-yarrow/service/postgres/hosts           = #includeConsulKey {PATH}/services/postgres/hosts
+{PATH}/opal-yarrow/service/postgres/vault_path      = #vaultPath acme/iot/{ENV}/iot-opal-yarrow/postgres
+{PATH}/opal-yarrow/service/postgres/db_name         = acme-iot-flux-cache-{ENV}
+
+{PATH}/opal-yarrow/service/metrics_postgres/hosts   = #includeConsulKey {PATH}/services/postgres/hosts
+{PATH}/opal-yarrow/service/metrics_postgres/db_name = acme-iot-metrics-{ENV}
+
+{PATH}/opal-yarrow/service/oauth/allowed_issuers    = https://iot-a.city.example.org/auth/realms/iot
+{PATH}/opal-yarrow/service/oauth/client_id          = acme-iot-yonder-harbor-uat
+{PATH}/opal-yarrow/service/oauth/redirect_uri       = https://iot-a.city.example.org/iot-opal-yarrow/v1/auth/authorize
+{PATH}/opal-yarrow/service/oauth/vault_path         = #vaultPath acme/iot/{ENV}/iot-opal-yarrow/oauth
+{PATH}/opal-yarrow/service/session_cookie_domain    = iot-a.city.example.org
+{PATH}/opal-yarrow/service/frontend_url             = https://iot-a.city.example.org/iot-portal

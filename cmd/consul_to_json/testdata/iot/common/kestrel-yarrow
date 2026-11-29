@@ -1,0 +1,15 @@
+{PATH}/kestrel-yarrow/group_count                                  = 1
+{PATH}/kestrel-yarrow/job_enabled                                  = false
+
+{PATH}/kestrel-yarrow/service/name                                 = kestrel-yarrow
+{PATH}/kestrel-yarrow/service/cpu                                  = 400
+{PATH}/kestrel-yarrow/service/mem                                  = 512
+
+{PATH}/kestrel-yarrow/service/image/name                           = #includeConsulKey customers/acme/iot/acme-iot-kestrel-yarrow/{ENV}/image_name
+{PATH}/kestrel-yarrow/service/image/registry                       = #includeConsulKey customers/acme/iot/acme-iot-kestrel-yarrow/{ENV}/image_registry
+{PATH}/kestrel-yarrow/service/image/tag                            = #includeConsulKey customers/acme/iot/acme-iot-kestrel-yarrow/{ENV}/image_tag
+
+{PATH}/kestrel-yarrow/service/dusky-cinder/vault_path              = #vaultPath acme/iot/{ENV}/dusky-cinder
+
+{PATH}/kestrel-yarrow/service/dusky-cinder/management_api_hostname = #includeConsulKey {PATH}/services/dusky-cinder/hostname
+{PATH}/kestrel-yarrow/service/bindings_config_path                 = {PATH}/kestrel-yarrow/service/bindings_config

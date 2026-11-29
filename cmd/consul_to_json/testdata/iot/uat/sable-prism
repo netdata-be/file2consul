@@ -1,0 +1,31 @@
+{PATH}/sable-prism/job_enabled                             = true
+{PATH}/sable-prism/group_count                             = 1
+{PATH}/sable-prism/service/resources/mem                   = 2048
+
+{PATH}/sable-prism/service/gunicorn/threads                = 1
+{PATH}/sable-prism/service/gunicorn/workers                = 1
+
+{PATH}/sable-prism/service/xenial-juniper/enabled          = 1
+{PATH}/sable-prism/service/xenial-juniper/url              = http://acme.logs.service.acmenomad.consul/xenial-juniper/api/v1/push
+
+{PATH}/sable-prism/service/otlp_endpoint                   = localhost:4317
+{PATH}/sable-prism/service/otlp_export_enabled             = 0
+
+{PATH}/sable-prism/service/tt_enabled                      = 1
+
+{PATH}/sable-prism/service/anomaly_scoring_enabled         = 1
+{PATH}/sable-prism/service/anomaly_model_mount/source      = /backup/iot/acme-iot-anomaly-training-uat
+
+{PATH}/sable-prism/service/metrics_ttl/flux_hourly          = 60
+{PATH}/sable-prism/service/metrics_ttl/flux_hourly_checksum = f5359a1289a047b7fe8dae6ee09aea37
+{PATH}/sable-prism/service/metrics_ttl/tt_hourly           = 28
+{PATH}/sable-prism/service/metrics_ttl/tt_hourly_checksum  = 25cda95d56b6ff35cf44c251e77ba424
+
+{PATH}/sable-prism/service/tt_ttl/report_collection        = 28
+{PATH}/sable-prism/service/tt_ttl/non_report_collection    = 14
+
+{PATH}/sable-prism/service/sentry_http_proxy               = http://proxy-srv.corp.example.internal:8080
+{PATH}/sable-prism/service/timescale_enabled               = 1
+{PATH}/sable-prism/service/postgres/hosts                  = #includeConsulKey {PATH}/services/postgres/hosts
+{PATH}/sable-prism/service/postgres/vault_path             = #vaultPath acme/iot/{ENV}/sable-prism/postgres
+{PATH}/sable-prism/service/postgres/db_name                = acme-iot-metrics-{ENV}

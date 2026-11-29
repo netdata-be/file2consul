@@ -8,10 +8,11 @@ import (
 
 	"github.com/netdata-be/file2consul/internal/config"
 	"github.com/netdata-be/file2consul/internal/consul"
+	"github.com/netdata-be/file2consul/pkg/consulvalue"
 )
 
 // includeDirective is the directive whose target must exist in Consul.
-const includeDirective = "#includeConsulKey"
+const includeDirective = string(consulvalue.IncludeConsulKey)
 
 // consulRef is one "#includeConsulKey <path>" line in the value of key.
 type consulRef struct {
@@ -19,17 +20,16 @@ type consulRef struct {
 	path string // referenced key or folder
 }
 
-// consulRefs returns the references in a value: every line whose first
-// word is #includeConsulKey; the second word is the path, further words
-// are ignored.
+// consulRefs returns the #includeConsulKey references in a value, with
+// the directive rules of package consulvalue: the first word after the
+// keyword is the path, also inside JSON/YAML values and #base64 payloads.
+// An invalid value yields no references; checkInput reports it.
 func consulRefs(key, value string) []consulRef {
 	var refs []consulRef
-	for _, line := range strings.Split(value, "\n") {
-		fields := strings.Fields(line)
-		if len(fields) >= 2 && fields[0] == includeDirective {
-			if p := strings.Trim(fields[1], "/"); p != "" {
-				refs = append(refs, consulRef{key: key, path: p})
-			}
+	dirs, _ := consulvalue.Directives(value)
+	for _, d := range dirs {
+		if d.Kind == consulvalue.IncludeConsulKey {
+			refs = append(refs, consulRef{key: key, path: d.Path})
 		}
 	}
 	return refs
@@ -45,12 +45,100 @@ type refState struct {
 	prefix  string
 	client  *consul.Client
 	outside map[string][]string // listed keys for paths outside prefix (cache)
+
+	fetched       []string                // outside prefixes read by prefetch
+	outsideValues map[string]consul.Entry // entries below fetched
+}
+
+// prefetch reads the given paths outside -prefix in a few read-only
+// transactions instead of one request per path. It is only an
+// optimisation: when the transaction fails (e.g. an ACL denies one path)
+// the paths are looked up one by one, which reports each failure.
+func (s *refState) prefetch(paths []string) {
+	var todo []string
+	seen := map[string]bool{}
+	for _, p := range paths {
+		if strings.HasPrefix(p+"/", s.prefix) || seen[p] || s.covered(p) {
+			continue
+		}
+		if _, cached := s.outside[p]; cached {
+			continue
+		}
+		seen[p] = true
+		todo = append(todo, p)
+	}
+	if len(todo) < 2 || s.client == nil {
+		return
+	}
+	tree, err := s.client.GetTrees(todo)
+	if err != nil {
+		return
+	}
+	if s.outsideValues == nil {
+		s.outsideValues = map[string]consul.Entry{}
+	}
+	maps.Copy(s.outsideValues, tree)
+	s.fetched = append(s.fetched, todo...)
+	for _, p := range todo {
+		keys := []string{} // non-nil: cached, also when nothing is there
+		for k := range tree {
+			if strings.HasPrefix(k, p) { // a plain string prefix, like ListKeys
+				keys = append(keys, k)
+			}
+		}
+		s.outside[p] = keys
+	}
+}
+
+// covered reports whether every key starting with p was read by prefetch.
+func (s *refState) covered(p string) bool {
+	for _, f := range s.fetched {
+		if strings.HasPrefix(p, f) {
+			return true
+		}
+	}
+	return false
 }
 
 // lookup returns whether path exists as a key or folder after the run,
 // and whether it only exists now because of keys this run deletes.
 func (s *refState) lookup(path string) (exists, onlyPruned bool, err error) {
-	matches := func(k string) bool { return k == path || strings.HasPrefix(k, path+"/") }
+	return s.find(path, func(k string) bool { return k == path || strings.HasPrefix(k, path+"/") })
+}
+
+// folder returns whether path is a folder (has keys below it) after the run.
+func (s *refState) folder(path string) (bool, error) {
+	exists, _, err := s.find(path, func(k string) bool { return strings.HasPrefix(k, path+"/") })
+	return exists, err
+}
+
+// value returns the value of a single key after the run.
+func (s *refState) value(key string) (string, bool, error) {
+	if v, ok := s.desired[key]; ok {
+		return v, true, nil
+	}
+	if s.kept[key] || s.deleted[key] {
+		return "", false, nil
+	}
+	if e, ok := s.current[key]; ok {
+		return e.Value, true, nil
+	}
+	if strings.HasPrefix(key+"/", s.prefix) {
+		return "", false, nil
+	}
+	if s.covered(key) {
+		e, ok := s.outsideValues[key]
+		return e.Value, ok, nil
+	}
+	entries, err := s.client.GetKeys([]string{key})
+	if err != nil {
+		return "", false, err
+	}
+	e, ok := entries[key]
+	return e.Value, ok, nil
+}
+
+func (s *refState) find(path string, matches func(string) bool) (exists, onlyPruned bool, err error) {
 	for k := range s.desired {
 		if matches(k) {
 			return true, false, nil
@@ -69,6 +157,15 @@ func (s *refState) lookup(path string) (exists, onlyPruned bool, err error) {
 	} else {
 		// Outside -prefix: not read yet. Keys there are never pruned.
 		cached, ok := s.outside[path]
+		if !ok && s.covered(path) {
+			for k := range s.outsideValues {
+				if strings.HasPrefix(k, path) {
+					cached = append(cached, k)
+				}
+			}
+			ok = true
+			s.outside[path] = cached
+		}
 		if !ok {
 			if cached, err = s.client.ListKeys(path); err != nil {
 				return false, false, err
@@ -105,12 +202,12 @@ func checkConsulRefs(desired map[string]string, current map[string]consul.Entry,
 	if len(refs) == 0 {
 		return true
 	}
-	st := &refState{desired: desired, current: current, kept: kept, deleted: map[string]bool{}, prefix: prefix, client: client, outside: map[string][]string{}}
-	for _, c := range plan {
-		if c.kind == kindDelete {
-			st.deleted[c.key] = true
-		}
+	st := newRefState(desired, current, kept, plan, prefix, client)
+	paths := make([]string, len(refs))
+	for i, r := range refs {
+		paths[i] = r.path
 	}
+	st.prefetch(paths)
 	ok := true
 	checked := 0
 	for _, r := range refs {

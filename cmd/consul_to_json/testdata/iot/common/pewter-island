@@ -1,0 +1,13 @@
+{PATH}/pewter-island/group_count                             = 1
+{PATH}/pewter-island/job_enabled                             = true
+
+{PATH}/pewter-island/service/cpu                             = 800
+{PATH}/pewter-island/service/mem                             = 8192
+
+{PATH}/pewter-island/service/image/name                      = #includeConsulKey customers/acme/iot/acme-iot-pewter-island/{ENV}/image_name
+{PATH}/pewter-island/service/image/registry                  = #includeConsulKey customers/acme/iot/acme-iot-pewter-island/{ENV}/image_registry
+{PATH}/pewter-island/service/image/tag                       = #includeConsulKey customers/acme/iot/acme-iot-pewter-island/{ENV}/image_tag
+
+{PATH}/pewter-island/service/pewter-island_diff_url          = https://download.geofabrik.de/europe/monaco-updates/
+{PATH}/pewter-island/service/pewter-island_planet_url        = https://download.geofabrik.de/europe/monaco-latest.osm.pbf
+{PATH}/pewter-island/service/pewter-island_planet_preprocess = 'osmium cat --verbose -o /db/planet.osm.bz2 /db/planet.osm.pbf && rm -f /db/planet.osm.pbf'

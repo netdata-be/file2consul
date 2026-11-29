@@ -1,0 +1,18 @@
+# Value forms seen in real configuration that must not give warnings.
+{path}/consul/address=consul.service.{env}.consul
+{path}/nomad/address=nomad-agent.service.{env}.consul
+{path}/vault/address=active.vault.service.{env}.consul
+{path}/container_registry_default/address=registry.example.com:5000/team-{env}
+{path}/cortex_provider/address=cortex.service.consul
+{path}/nomad/extra_url_endpoints=["https://nomad-01.example.com:4646", "https://nomad-02.example.com:4646"]
+{path}/logging-loki/alertmanager_url=""
+{path}/monitoring-cortex/resources/stateless/alertmanager-url=""
+{path}/dams-storage/service/endpoints=#includeConsulKey {path}
+{path}/services/s3/endpoint=storage.example.be
+{path}/gateway/service/otlp_endpoint=localhost
+{path}/rule-service/service/otlp_endpoint=localhost:4317
+{path}/portal-backend/service/otlp_endpoint=alloy-otel-http.service.consul:80/v1/traces
+{path}/s3/ca=@s3_trusted_ca.pem
+{path}/gateway/service/enable_observed_by_version=1
+{path}/gateway/service/context_broker_endpoint=
+#{path}/gateway/service/agents=test

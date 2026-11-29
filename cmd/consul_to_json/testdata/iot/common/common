@@ -1,0 +1,26 @@
+{PATH}/consul                                 = #includeConsulKey customers/acme/container-infra/config/{ENV}/consul
+{PATH}/container_registry_default             = #includeConsulKey customers/acme/container-infra/config/{ENV}/container_registry_default
+{PATH}/vault                                  = #includeConsulKey customers/acme/container-infra/config/{ENV}/vault
+{PATH}/nomad                                  = #includeConsulKey customers/acme/container-infra/config/{ENV}/nomad
+
+{PATH}/customer                               = acme
+{PATH}/domain                                 = city.example.org
+{PATH}/project                                = iot
+
+{PATH}/services/vault_role                    = acme-iot-{ENV}
+{PATH}/services/vault_url                     = http://vault.local.service.acmenomad.consul
+
+{PATH}/services/auth/static_public_key        = MIIBIjANBgkqhkiG9w0BAQEFAAOCAQ8AMIIBCgKCAQEAubkIje+ovlnQ94N++fi1u7Jo868yuUTolfBkkB2bnSp96F5Fi+cONYzJDW4bJKufjZM6ioTJE9hx+W9VXli8Co0kTH9CNAHNQm8nNLeIkdKYa58fC+ReFI4bBUF+cGmEkr2NHUAlYPkKDxAdqWc8r9ueXPRR1srhmAvVTnse9YukIPZ8ObBIT2qxd9c9iKIns0PDbFVLFJOMS7lOoCVIoxI084Y9gJm2HbnUa6epSBPzfd39VCp3FYM+kqltoiMZrJgu6qa7DnpXgkNjuK5xsgSAnw+/+/KiYMmqmugTrccDHXcUBbH7iGNU32CUYygE88FJNAX5AAI2l6tcLrBylQIDAQAB
+{PATH}/services/auth/static_issuer            = http://fallow-juniper.acme-iot.localhost:8100/auth/realms/media
+
+{PATH}/services/mongodb/db_name               = acme-iot-umber-lantern-{ENV}
+{PATH}/services/mongodb/hosts                 = mongo01.acmedb{ENV}.example.net,mongo02.acmedb{ENV}.example.net,mongo03.acmedb{ENV}.example.net
+{PATH}/services/mongodb/port                  = 27017
+{PATH}/services/mongodb/replica_set           = rs0
+{PATH}/services/mongodb/vault_path            = #vaultPath acme/iot/{ENV}/mongodb
+{PATH}/services/dusky-cinder/tt_exchange_name = iot-tt-data
+{PATH}/services/dusky-cinder/exchange_name    = iot-data
+{PATH}/services/dusky-cinder/vault_path       = #vaultPath acme/iot/{ENV}/dusky-cinder
+{PATH}/services/dusky-cinder/vhost            = acme-iot-{ENV}
+
+{PATH}/services/s3/vault_path                 = #vaultPath acme/iot/{ENV}/s3/credentials

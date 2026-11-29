@@ -1,0 +1,10 @@
+{PATH}/pewter-yarrow/service/fallow-juniper/authorization_endpoint = https://iot-a.city.example.org/auth/realms/iot/protocol/openid-connect/auth
+{PATH}/pewter-yarrow/service/fallow-juniper/token_endpoint         = https://iot-a.city.example.org/auth/realms/iot/protocol/openid-connect/token
+{PATH}/pewter-yarrow/service/fallow-juniper/userinfo_endpoint      = https://iot-a.city.example.org/auth/realms/iot/protocol/openid-connect/userinfo
+{PATH}/pewter-yarrow/service/fallow-juniper/end_session_endpoint   = https://iot-a.city.example.org/auth/realms/iot/protocol/openid-connect/logout
+
+{PATH}/pewter-yarrow/service/postgres/hostname                     = primary.pgsql-iot-uat.service.consul
+
+{PATH}/pewter-yarrow-config/datasources/russet-harbor/url          = http://acme.russet-harbor.nomadprod.example.net
+
+{path}/pewter-yarrow/service/resources/mem                         = 512

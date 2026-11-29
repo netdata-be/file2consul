@@ -1,6 +1,7 @@
 package config
 
 import (
+	"bytes"
 	"log/slog"
 	"os"
 	"path/filepath"
@@ -213,5 +214,124 @@ func TestLoadSkipsMissingInclude(t *testing.T) {
 	}
 	if filepath.Base(l.Origins["app/conf"].File) != "common.txt" {
 		t.Fatalf("origin should stay the inherited one: %+v", l.Origins["app/conf"])
+	}
+}
+
+func TestUnusedDataFiles(t *testing.T) {
+	dir := t.TempDir()
+	write := func(name, content string) {
+		if err := os.WriteFile(filepath.Join(dir, name), []byte(content), 0o644); err != nil {
+			t.Fatal(err)
+		}
+	}
+	write("app", "app/bucket=@bucket.json\napp/x=1\n")
+	write("bucket.json", `{"a": 1}`)
+	write("rules.json", "[\n  {\"alert\": \"x\"}\n]\n")
+	write("ca.PEM", "-----BEGIN CERTIFICATE-----\n")
+	write("notes.txt", "app/y=2\n") // .txt can be a property file
+	l := &Loader{Vars: NewVars(nil)}
+	got, err := l.LoadPaths([]string{dir})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got["app/x"] != "1" || got["app/y"] != "2" || got["app/bucket"] != `{"a": 1}` {
+		t.Errorf("unexpected keys: %v", got)
+	}
+	want := []string{filepath.Join(dir, "ca.PEM"), filepath.Join(dir, "rules.json")}
+	if !reflect.DeepEqual(l.Unused, want) {
+		t.Errorf("Unused = %v, want %v", l.Unused, want)
+	}
+	// A data file named directly in -in is read as before.
+	l2 := &Loader{Vars: NewVars(nil)}
+	if _, err := l2.LoadPaths([]string{filepath.Join(dir, "rules.json")}); err != nil || len(l2.Unused) != 0 {
+		t.Errorf("explicit file: err=%v unused=%v", err, l2.Unused)
+	}
+}
+
+func TestDuplicateKeysInOneDirectory(t *testing.T) {
+	load := func(files map[string]string) (map[string]string, string, error) {
+		dir := t.TempDir()
+		for name, content := range files {
+			if err := os.WriteFile(filepath.Join(dir, name), []byte(content), 0o644); err != nil {
+				t.Fatal(err)
+			}
+		}
+		var buf bytes.Buffer
+		l := &Loader{Vars: NewVars(nil), Log: slog.New(slog.NewTextHandler(&buf, nil))}
+		dict, err := l.LoadPaths([]string{dir})
+		return dict, buf.String(), err
+	}
+
+	// A property file and its YAML version may complement each other...
+	dict, _, err := load(map[string]string{"app": "count = 10\n", "app.yaml": "---\nname: foo\n"})
+	if err != nil || dict["count"] != "10" || dict["name"] != "foo" {
+		t.Fatalf("merge: %v %v", dict, err)
+	}
+	// ...but not define the same key.
+	_, _, err = load(map[string]string{"app.properties": "count = 10\n", "app.yaml": "---\ncount: 12\nname: foo\n"})
+	if err == nil || !strings.Contains(err.Error(), "key count is also defined in") || !strings.Contains(err.Error(), "app.properties:1") {
+		t.Fatalf("app.properties + app.yaml with the same key: err = %v", err)
+	}
+	// Other files of one directory: the last one wins, with a warning.
+	dict, log, err := load(map[string]string{"a": "count = 10\n", "b.yaml": "---\ncount: 12\n"})
+	if err != nil || dict["count"] != "12" || !strings.Contains(log, "key defined in two files of one input directory") {
+		t.Fatalf("a + b.yaml: %v %v\n%s", dict, err, log)
+	}
+	// Separate -in layers override each other silently, as always.
+	base, over := t.TempDir(), t.TempDir()
+	os.WriteFile(filepath.Join(base, "app"), []byte("count = 10\n"), 0o644)
+	os.WriteFile(filepath.Join(over, "app.yaml"), []byte("---\ncount: 12\n"), 0o644)
+	var buf bytes.Buffer
+	l := &Loader{Vars: NewVars(nil), Log: slog.New(slog.NewTextHandler(&buf, nil))}
+	if dict, err := l.LoadPaths([]string{base, over}); err != nil || dict["count"] != "12" || strings.Contains(buf.String(), "two files") {
+		t.Fatalf("layers: %v %v %s", dict, err, buf.String())
+	}
+}
+
+func TestRelativeKeys(t *testing.T) {
+	dir := t.TempDir()
+	os.WriteFile(filepath.Join(dir, "svc.yaml"), []byte(`---
+nimble:
+  job_enabled: true
+  service:
+    s3: '#includeConsulKey {path}/services/s3'
+/customers/acme/shared:
+  maintenance: sun 02:00
+`), 0o644)
+	os.WriteFile(filepath.Join(dir, "more"), []byte("nimble/service/cpu = 200\n/customers/acme/img/{env}/tag = 1.4\n"), 0o644)
+	vars := NewVars(map[string]string{"path": "customers/acme/uat", "env": "uat"})
+	l := &Loader{Vars: vars, KeyPrefix: "customers/acme/uat/"}
+	dict, err := l.LoadPaths([]string{dir})
+	if err != nil {
+		t.Fatal(err)
+	}
+	want := map[string]string{
+		"customers/acme/uat/nimble/job_enabled": "true",
+		"customers/acme/uat/nimble/service/s3":  "#includeConsulKey customers/acme/uat/services/s3",
+		"customers/acme/uat/nimble/service/cpu": "200",
+		"customers/acme/shared/maintenance":     "sun 02:00",
+		"customers/acme/img/uat/tag":            "1.4",
+	}
+	if !reflect.DeepEqual(dict, want) {
+		t.Errorf("got %v\nwant %v", dict, want)
+	}
+
+	for name, content := range map[string]string{
+		"double":      "{path}/nimble/cpu = 1\n",                 // forgotten {path}/
+		"double.yaml": "---\n'{path}':\n  nimble:\n    cpu: 1\n", // same in YAML
+		"nested.yaml": "---\nnimble:\n  /abs: 1\n",               // / below the top level
+	} {
+		d := t.TempDir()
+		os.WriteFile(filepath.Join(d, name), []byte(content), 0o644)
+		_, err := (&Loader{Vars: vars, KeyPrefix: "customers/acme/uat/"}).LoadPaths([]string{d})
+		if err == nil {
+			t.Errorf("%s: no error", name)
+		}
+	}
+	// Without KeyPrefix nothing changes: keys are absolute.
+	d := t.TempDir()
+	os.WriteFile(filepath.Join(d, "abs"), []byte("{path}/nimble/cpu = 1\n"), 0o644)
+	if dict, err := (&Loader{Vars: vars}).LoadPaths([]string{d}); err != nil || dict["customers/acme/uat/nimble/cpu"] != "1" {
+		t.Errorf("absolute keys: %v %v", dict, err)
 	}
 }

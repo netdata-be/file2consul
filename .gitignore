@@ -9,3 +9,5 @@ data/*CACHE.b64*
 data/*.lastrun.txt.ini
 /consul2file
 /bin/
+/consul_to_json
+/testfiles/

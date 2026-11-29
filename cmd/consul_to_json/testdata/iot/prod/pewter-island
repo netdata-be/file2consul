@@ -1,0 +1,7 @@
+{PATH}/pewter-island/service/entrypoints                  = http-prod
+
+{PATH}/pewter-island/service/hostname                     = acme-iot-pewter-island-prod.service.acmenomad.consul
+
+{PATH}/pewter-island/service/name                         = pewter-island
+
+{PATH}/pewter-island/service/pewter-island_download_proxy = http://proxy-srv.corp.example.internal:8080

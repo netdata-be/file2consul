@@ -1,0 +1,38 @@
+{PATH}/brisk-juniper/vault_path                                 = #vaultPath acme/iot/{ENV}/brisk-juniper
+
+{PATH}/brisk-juniper/service/cpu                                = 200
+
+{PATH}/brisk-juniper/service/image/name                         = #includeConsulKey customers/acme/iot/acme-iot-brisk-juniper/{ENV}/image_name
+{PATH}/brisk-juniper/service/image/registry                     = #includeConsulKey customers/acme/iot/acme-iot-brisk-juniper/{ENV}/image_registry
+{PATH}/brisk-juniper/service/image/tag                          = #includeConsulKey customers/acme/iot/acme-iot-brisk-juniper/{ENV}/image_tag
+
+{PATH}/brisk-juniper/service/credentials                        = #vaultPath acme/iot/{ENV}/brisk-juniper/credentials
+{PATH}/brisk-juniper/service/name                               = brisk-juniper
+
+{PATH}/brisk-juniper/service/dusky-cinder                       = #includeConsulKey {PATH}/services/dusky-cinder
+{PATH}/brisk-juniper/service/dusky-cinder/uas_exchange_name     = iot-uas-data
+{PATH}/brisk-juniper/service/vendorj_dusky-cinder/hostname      = ingress.vendork.example
+{PATH}/brisk-juniper/service/vendorj_dusky-cinder/port          = 5671
+{PATH}/brisk-juniper/service/vendorj_dusky-cinder/vhost         = acme
+{PATH}/brisk-juniper/service/vendorj_dusky-cinder/exchange_name = fused_data
+
+{PATH}/brisk-juniper/service/debug                              = 0
+{PATH}/brisk-juniper/service/log_level                          = INFO
+
+{PATH}/brisk-juniper/service/otlp_endpoint                      = http://alloy-otel-http.service.consul:80/v1/traces
+{PATH}/brisk-juniper/service/otlp_export_enabled                = 0
+
+{PATH}/brisk-juniper/job_enabled                                = true
+{PATH}/brisk-juniper/group_count                                = 1
+
+{PATH}/brisk-juniper/service/mem                                = 512
+
+{PATH}/brisk-juniper/service/hostname                           = iot-a.city.example.org
+{PATH}/brisk-juniper/service/entrypoints                        = http-uat
+{PATH}/brisk-juniper/service/tls                                = false
+
+{PATH}/brisk-juniper/service/gunicorn_threads                   = 1
+{PATH}/brisk-juniper/service/gunicorn_workers                   = 1
+
+{PATH}/brisk-juniper/service/xenial-juniper/url                 = http://acme.logs.service.acmenomad.consul/xenial-juniper/api/v1/push
+{PATH}/brisk-juniper/service/xenial-juniper/enabled             = 1

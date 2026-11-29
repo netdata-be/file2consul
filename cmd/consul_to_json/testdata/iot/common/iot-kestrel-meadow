@@ -1,0 +1,13 @@
+{PATH}/kestrel-meadow/vault_path               = #vaultPath acme/iot/{ENV}/iot-kestrel-meadow
+
+{PATH}/kestrel-meadow/service/image/name       = #includeConsulKey customers/acme/iot/acme-iot-brisk-harbor/{ENV}/image_name
+{PATH}/kestrel-meadow/service/image/registry   = #includeConsulKey customers/acme/iot/acme-iot-brisk-harbor/{ENV}/image_registry
+{PATH}/kestrel-meadow/service/image/tag        = #includeConsulKey customers/acme/iot/acme-iot-brisk-harbor/{ENV}/image_tag
+{PATH}/kestrel-meadow/enable_tt_metrics_alerts = true
+
+{PATH}/kestrel-meadow/service/name             = kestrel-meadow
+{PATH}/kestrel-meadow/service/dusky-cinder     = #includeConsulKey {PATH}/services/dusky-cinder
+
+{PATH}/kestrel-meadow/service/service_name     = iot-kestrel-meadow-{ENV}
+{PATH}/kestrel-meadow/service/mongodb          = #includeConsulKey {PATH}/services/mongodb
+

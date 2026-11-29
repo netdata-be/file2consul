@@ -11,22 +11,104 @@ import (
 	"encoding/json"
 	"encoding/pem"
 	"net/http"
+	"net/http/httptest"
 	"os"
 	"reflect"
+	"strings"
 	"testing"
 	"time"
 )
 
 func TestRefs(t *testing.T) {
-	v := "#vaultPath secrets/namespaces/example-infra/jobs/runner/register\n" +
-		"other text\n  #vaultSecret /secrets/bootstrap/keycloak/service_account/ field\n" +
-		"#vaultSecret secrets/bootstrap/keycloak/service_account\n#vaultSecretX nope\n#vaultPath"
-	want := []Ref{
-		{Path, "secrets/namespaces/example-infra/jobs/runner/register"},
-		{Secret, "secrets/bootstrap/keycloak/service_account"},
+	cases := map[string][]Ref{
+		"#vaultPath /secrets/namespaces/example-infra/jobs/runner/register/ extra":  {{Path, "secrets/namespaces/example-infra/jobs/runner/register"}},
+		"# comment\n#vaultSecret secrets/bootstrap/keycloak/service_account\n":      {{Secret, "secrets/bootstrap/keycloak/service_account"}},
+		`{"a": "#vaultSecret kv/a", "b": ["#vaultPath kv/b", "#vaultSecret kv/a"]}`: {{Secret, "kv/a"}, {Path, "kv/b"}},
+		"#base64 I3ZhdWx0U2VjcmV0IGt2L3g=":                                          {{Secret, "kv/x"}},
+		"other text\n#vaultSecret kv/x":                                             nil, // invalid value, reported by consulvalue
+		"#vaultSecretX nope":                                                        nil,
 	}
-	if got := Refs(v); !reflect.DeepEqual(got, want) {
-		t.Fatalf("got %v want %v", got, want)
+	for in, want := range cases {
+		if got := Refs(in); !reflect.DeepEqual(got, want) {
+			t.Errorf("Refs(%q) = %v, want %v", in, got, want)
+		}
+	}
+}
+
+// fakeVault serves sys/internal/ui/mounts, KV v2 metadata and KV v1 lists.
+func fakeVault(t *testing.T) *Client {
+	mounts := map[string]string{"kv/team/": "2", "old/": "1"}
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		p := strings.TrimPrefix(r.URL.Path, "/v1/")
+		switch {
+		case strings.HasPrefix(p, "sys/internal/ui/mounts/"):
+			rest := strings.TrimPrefix(p, "sys/internal/ui/mounts/") + "/"
+			for m, v := range mounts {
+				if strings.HasPrefix(rest, m) {
+					json.NewEncoder(w).Encode(map[string]any{"data": map[string]any{"path": m, "type": "kv", "options": map[string]string{"version": v}}})
+					return
+				}
+			}
+			w.WriteHeader(http.StatusBadRequest)
+		case p == "kv/team/metadata/db":
+			json.NewEncoder(w).Encode(map[string]any{"data": map[string]any{"current_version": 1, "versions": map[string]any{"1": map[string]any{}}}})
+		case p == "kv/team/metadata/apps/" && r.URL.Query().Get("list") == "true":
+			json.NewEncoder(w).Encode(map[string]any{"data": map[string]any{"keys": []string{"web"}}})
+		case p == "old/apps/" && r.URL.Query().Get("list") == "true":
+			json.NewEncoder(w).Encode(map[string]any{"data": map[string]any{"keys": []string{"web"}}})
+		default:
+			w.WriteHeader(http.StatusNotFound)
+		}
+	}))
+	t.Cleanup(srv.Close)
+	return &Client{Addr: srv.URL, Token: "t", HTTP: srv.Client()}
+}
+
+func TestCheck(t *testing.T) {
+	c := fakeVault(t)
+	cases := []struct {
+		ref           Ref
+		status        Status
+		mount, secret string
+	}{
+		{Ref{Secret, "kv/team/db"}, Exists, "kv/team", "db"},
+		{Ref{Path, "kv/team/apps"}, Exists, "kv/team", "apps"},
+		{Ref{Secret, "kv/team/apps"}, Missing, "kv/team", "apps"}, // a folder is not a secret
+		{Ref{Secret, "kv/team/nope"}, Missing, "kv/team", "nope"},
+		{Ref{Secret, "old/apps/web"}, Exists, "old", "apps/web"}, // KV v1
+		{Ref{Secret, "old/apps/nope"}, Missing, "old", "apps/nope"},
+		{Ref{Secret, "nomount/x"}, Missing, "", ""},
+	}
+	for _, c2 := range cases {
+		got := c.Check(c2.ref)
+		if got.Status != c2.status || got.Mount != c2.mount || got.Secret != c2.secret {
+			t.Errorf("Check(%v) = %+v, want status %d mount %q secret %q", c2.ref, got, c2.status, c2.mount, c2.secret)
+		}
+	}
+}
+
+func TestCheckAll(t *testing.T) {
+	c := fakeVault(t)
+	refs := []Ref{
+		{Secret, "kv/team/db"}, {Secret, "kv/team/nope"}, {Path, "kv/team/apps"},
+		{Secret, "old/apps/web"}, {Secret, "nomount/x"},
+	}
+	for range 5 { // more refs than workers, results must keep their order
+		refs = append(refs, refs[:5]...)
+	}
+	for _, workers := range []int{0, 1, 3, 100} {
+		got := c.CheckAll(refs, workers)
+		if len(got) != len(refs) {
+			t.Fatalf("workers=%d: %d results for %d refs", workers, len(got), len(refs))
+		}
+		for i, r := range refs {
+			if want := c.Check(r); got[i] != want {
+				t.Errorf("workers=%d: CheckAll[%d] (%v) = %+v, want %+v", workers, i, r, got[i], want)
+			}
+		}
+	}
+	if got := c.CheckAll(nil, 0); len(got) != 0 {
+		t.Errorf("CheckAll(nil) = %v", got)
 	}
 }
 

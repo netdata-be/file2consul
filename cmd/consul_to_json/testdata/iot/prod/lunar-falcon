@@ -1,0 +1,36 @@
+{PATH}/lunar-falcon/job_enabled                    = true
+{PATH}/lunar-falcon/enable_queue_monitoring        = false
+
+{PATH}/lunar-falcon/vault_path                     = #vaultPath acme/iot/{ENV}/lunar-falcon
+
+{PATH}/lunar-falcon/service/image/name             = #includeConsulKey customers/acme/iot/acme-iot-gilded-quill/{ENV}/image_name
+{PATH}/lunar-falcon/service/image/registry         = #includeConsulKey customers/acme/iot/acme-iot-gilded-quill/{ENV}/image_registry
+{PATH}/lunar-falcon/service/image/tag              = #includeConsulKey customers/acme/iot/acme-iot-gilded-quill/{ENV}/image_tag
+
+{PATH}/lunar-falcon/service/dusky-cinder           = #includeConsulKey {PATH}/services/dusky-cinder
+
+{PATH}/lunar-falcon/group_count                    = 1
+
+{PATH}/lunar-falcon/service/resources/mem          = 2048
+
+{PATH}/lunar-falcon/service/entrypoints            = http-prod
+{PATH}/lunar-falcon/service/hostname               = https://iot.city.example.org
+{PATH}/lunar-falcon/service/tls                    = false
+
+{PATH}/lunar-falcon/service/gunicorn/threads       = 1
+
+
+
+{PATH}/lunar-falcon/service/gunicorn/workers       = 1
+
+{PATH}/lunar-falcon/service/xenial-juniper/enabled = 1
+{PATH}/lunar-falcon/service/xenial-juniper/url     = http://acme.logs.service.acmenomad.consul/xenial-juniper/api/v1/push
+
+{PATH}/lunar-falcon/service/mongodb                = #includeConsulKey {PATH}/services/mongodb
+{PATH}/lunar-falcon/service/credentials            = #vaultPath acme/iot/{ENV}/lunar-falcon/credentials
+{PATH}/lunar-falcon/service/service_type           = gateway
+{PATH}/lunar-falcon/service/service_type_category  = track&trace
+{PATH}/lunar-falcon/service/sentry_http_proxy      = http://proxy-srv.corp.example.internal:8080
+{PATH}/lunar-falcon/service/sentry_https_proxy     = http://proxy-srv.corp.example.internal:8080
+{PATH}/lunar-falcon/service/prefetch_count         = 80
+{PATH}/lunar-falcon/service/vendorc_zones_vault    = #vaultPath acme/iot/{ENV}/lunar-falcon/zones

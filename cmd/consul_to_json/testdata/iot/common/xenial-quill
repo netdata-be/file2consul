@@ -1,0 +1,16 @@
+{PATH}/xenial-quill/group_count             = 1
+{PATH}/xenial-quill/job_enabled             = true
+
+
+{PATH}/xenial-quill/service/cpu             = 800
+{PATH}/xenial-quill/service/mem             = 1024
+
+{PATH}/xenial-quill/service/name            = xenial-quill
+{PATH}/xenial-quill/service/entrypoints     = http-prod
+{PATH}/xenial-quill/service/remote_read_url = #includeConsulKey {PATH}/misty-cinder/service/hostname
+
+{PATH}/xenial-quill/russet-harbor/url       = http://acme.russet-harbor.nomadprod.example.net
+
+{PATH}/xenial-quill/blackbox_exporter_urls  = [ "https://s3-p-v.corp.example.internal/_/healthcheck" ]
+
+{PATH}/xenial-quill/alertmanager            = http://acme.russet-harbor.service.example.consul/alertmanager

@@ -22,7 +22,8 @@ import (
 	"github.com/netdata-be/file2consul/internal/consul"
 	"github.com/netdata-be/file2consul/internal/diff"
 	"github.com/netdata-be/file2consul/internal/values"
-	"github.com/netdata-be/file2consul/internal/vault"
+	"github.com/netdata-be/file2consul/pkg/consulvalue"
+	"github.com/netdata-be/file2consul/pkg/vault"
 )
 
 const usageHeader = `Usage: file2consul -in=<paths> [flags]
@@ -40,6 +41,9 @@ Placeholders like {env} in keys, values and @include files are replaced
 by -env, -company, -appname and -var name=value. Flag names are
 case-insensitive (-ENV works too). The Consul token is read from
 CONSUL_HTTP_TOKEN.
+
+"file2consul convert <paths>" converts property files to YAML input files
+(see file2consul convert -h).
 
 Flags:
 `
@@ -82,7 +86,8 @@ type options struct {
 	vars                                                varFlag
 	exclude                                             listFlag
 	dryRun, verbose, printLines, selfInterpolate        bool
-	strict                                              bool
+	impact, impactExplicit                              bool
+	strict, relative                                    bool
 	vaultCheck, consulRefCheck                          bool
 	vaultRole, vaultAuthPath, vaultIDTokenEnv           string
 	noColor, prune, pruneDryRun, gitlab                 bool
@@ -120,6 +125,7 @@ func parseArgs(args []string, stderr io.Writer) (*options, error) {
 	fs.StringVar(&o.pathDelim, "pathdelim", "::", "separator for lists in -in and -uri")
 	fs.StringVar(&o.dc, "dc", "", "Consul datacenter")
 	fs.StringVar(&o.prefix, "prefix", "", "key prefix read from Consul to compare against (default: longest common folder of all keys)")
+	fs.BoolVar(&o.relative, "relative", false, "keys in the input files are relative to -prefix; a key starting with / is absolute (requires -prefix)")
 	fs.StringVar(&o.saveReadable, "savereadable", "", "also write the resulting keys/values, sorted, to this file (interpolated, e.g. data/{env}.txt)")
 	fs.StringVar(&o.env, "env", "", "value for {env}")
 	fs.StringVar(&o.company, "company", "", "value for {company}")
@@ -147,6 +153,7 @@ func parseArgs(args []string, stderr io.Writer) (*options, error) {
 	fs.DurationVar(&o.lockTimeout, "lock-timeout", 10*time.Minute, "how long to wait for a Consul lock")
 	fs.IntVar(&o.auditHistory, "audit-history", DefaultAuditHistory, "number of changes kept per key in the audit trail")
 	fs.IntVar(&o.context, "context", diff.DefaultContext, "unchanged lines shown around each change in multi-line values")
+	fs.BoolVar(&o.impact, "impact", false, "show how the consul_to_json output of -prefix changes (per changed key, also through includes); default on with -gitlab or -report")
 	fs.BoolVar(&o.gitlab, "gitlab", false, "GitLab CI output: diff, plan, warnings and errors visible; info/debug logs in a collapsed section; colours on")
 	fs.StringVar(&o.cache, "cache", "", "deprecated and ignored")
 
@@ -186,11 +193,20 @@ func parseArgs(args []string, stderr io.Writer) (*options, error) {
 		fmt.Fprintln(stderr, "-prune requires -prefix to be a folder ending in \"/\" (e.g. -prefix=PROD/); refusing to prune the whole KV store or sibling keys")
 		return nil, errUsage
 	}
-	auditPrefixSet, lockPrefixSet := false, false
+	if o.relative && strings.Trim(o.prefix, "/") == "" {
+		fmt.Fprintln(stderr, "-relative requires -prefix: keys in the input files are relative to it")
+		return nil, errUsage
+	}
+	auditPrefixSet, lockPrefixSet, impactSet := false, false, false
 	fs.Visit(func(f *flag.Flag) {
 		auditPrefixSet = auditPrefixSet || f.Name == "audit-prefix"
 		lockPrefixSet = lockPrefixSet || f.Name == "lock-prefix"
+		impactSet = impactSet || f.Name == "impact"
 	})
+	o.impactExplicit = impactSet && o.impact
+	if !impactSet && (o.gitlab || o.reportPath != "" || o.mrComment) {
+		o.impact = true
+	}
 	switch {
 	case strings.EqualFold(o.lockPrefix, "NONE"):
 		o.lockPrefix = ""
@@ -228,6 +244,9 @@ func main() {
 // run executes file2consul and returns the process exit code:
 // 0 success, 1 failure, 2 usage error.
 func run(args []string, stdout, stderr io.Writer) int {
+	if len(args) > 0 && args[0] == "convert" {
+		return runConvert(args[1:], stdout, stderr)
+	}
 	o, err := parseArgs(args, stderr)
 	if errors.Is(err, errVersion) {
 		fmt.Fprintln(stdout, "file2consul", cli.Version())
@@ -260,6 +279,9 @@ func run(args []string, stdout, stderr io.Writer) int {
 	} else {
 		log = cli.NewLogger(stderr, o.verbose, logColor)
 	}
+	consul.OnRetry = func(method, url string, err error, wait time.Duration, attempt, attempts int) {
+		log.Warn("Consul request failed, retrying", "method", method, "url", url, "error", err, "wait", wait, "attempt", fmt.Sprintf("%d/%d", attempt, attempts))
+	}
 	if o.cache != "" {
 		log.Warn("-cache is deprecated and ignored; changes are computed against the live Consul state")
 	}
@@ -278,6 +300,9 @@ func run(args []string, stdout, stderr io.Writer) int {
 
 	start := time.Now()
 	loader := &config.Loader{Vars: vars, Log: log, PrintLines: o.printLines, Exclude: o.exclude}
+	if o.relative {
+		loader.KeyPrefix = strings.Trim(o.prefix, "/") + "/"
+	}
 	desired, err := loader.LoadPaths(strings.Split(o.in, o.pathDelim))
 	if err != nil {
 		for _, line := range strings.Split(err.Error(), "\n") {
@@ -290,7 +315,7 @@ func run(args []string, stdout, stderr io.Writer) int {
 		desired = config.SelfInterpolate(desired, vars)
 	}
 	o.origins = loader.Origins
-	if !reportSkipped(loader.Skipped, o, log) {
+	if !reportUnused(loader.Unused, o, log) || !reportSkipped(loader.Skipped, o, log) {
 		log.Error("input check failed; nothing written to Consul")
 		return 1
 	}
@@ -440,6 +465,10 @@ func syncServer(server int, uri string, desired map[string]string, o *options, p
 		log.Error("Consul reference check failed; nothing written to Consul")
 		return false
 	}
+	if !checkKeyFolder(newRefState(desired, current, kept, plan, prefix, client), o.origins, o.strict, log) {
+		log.Error("key/folder check failed; nothing written to Consul")
+		return false
+	}
 	var ops []consul.Op
 	for _, c := range plan {
 		if c.kind == kindAdopt {
@@ -456,6 +485,24 @@ func syncServer(server int, uri string, desired map[string]string, o *options, p
 	fmt.Fprintln(stdout, summary)
 	if o.report != nil {
 		o.report.addServer(uri, prefix, plan, current, summary, o.pruneDryRun)
+	}
+	if o.impact && prefix != "" {
+		groups, total, err := computeImpact(desired, current, plan, prefix, client)
+		switch {
+		case err != nil:
+			log.Warn("consul_to_json impact not computed", "error", err)
+		case o.impactExplicit || total > 0 || n[kindAdd]+n[kindUpdate]+n[kindDrift]+n[kindUntracked]+n[kindDelete] > 0:
+			if o.gl != nil {
+				o.gl.Start(fmt.Sprintf("file2consul_impact_%d", server), fmt.Sprintf("consul_to_json output: %d value(s) change", total), total > 20)
+			}
+			printImpact(stdout, groups, total, prefix)
+			if o.gl != nil {
+				o.gl.End(fmt.Sprintf("file2consul_impact_%d", server))
+			}
+			if o.report != nil {
+				o.report.addResult(impactMarkdown(groups, total, prefix))
+			}
+		}
 	}
 	if n[kindUntracked] > 0 {
 		fmt.Fprintln(stdout, "NOTE: these keys have no file2consul fingerprint yet, so a change in the files cannot be told apart from a manual edit in Consul. "+
@@ -670,6 +717,13 @@ func checkInput(desired map[string]string, origins map[string]config.Origin, str
 		if names := append(config.Leftovers(k), config.Leftovers(desired[k])...); len(names) > 0 {
 			report("unresolved placeholder", "key", k, "placeholders", strings.Join(names, ","), "defined_at", at)
 		}
+		// Directives and #base64 must be readable by consul_to_json.
+		if _, err := consulvalue.Decode(desired[k]); err != nil {
+			for _, line := range strings.Split(err.Error(), "\n") {
+				log.Error("invalid directive", "key", k, "problem", line, "defined_at", at)
+			}
+			ok = false
+		}
 		kind := values.Detect(k, desired[k], origins[k].Include)
 		for _, p := range values.Validate(kind, desired[k], now) {
 			if p.Error {
@@ -811,8 +865,9 @@ func (vc *vaultCheck) check(origins map[string]config.Origin, strict bool, log *
 	}
 	ok := true
 	verified := 0
-	for _, r := range vc.refs {
-		res := vc.client.Check(r)
+	results := vc.client.CheckAll(vc.refs, 0)
+	for i, r := range vc.refs {
+		res := results[i]
 		keys := vc.usedBy[r]
 		args := []any{"ref", string(r.Kind) + " " + r.Path, "detail", res.Detail, "keys", strings.Join(keys, ","), "defined_at", origins[keys[0]].String()}
 		switch res.Status {
@@ -833,6 +888,21 @@ func (vc *vaultCheck) check(origins map[string]config.Origin, strict bool, log *
 	}
 	log.Info("Vault references checked", "references", len(vc.refs), "verified", verified)
 	return ok
+}
+
+// reportUnused warns about data files (JSON, certificates, ...) in input
+// directories that no key includes: they are not read (errors with
+// -strict). Use -exclude to skip them silently.
+func reportUnused(unused []string, o *options, log *slog.Logger) bool {
+	for _, f := range unused {
+		args := []any{"file", f, "hint", "include it with key=@file, remove it, or skip it with -exclude"}
+		if o.strict {
+			log.Error("data file in an input directory is not used by any key", args...)
+		} else {
+			log.Warn("data file in an input directory is not used by any key; skipped", args...)
+		}
+	}
+	return !o.strict || len(unused) == 0
 }
 
 // reportSkipped warns about key=@file lines that were skipped because the

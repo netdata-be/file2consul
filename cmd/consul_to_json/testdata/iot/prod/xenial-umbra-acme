@@ -1,0 +1,45 @@
+{PATH}/xenial-umbra/acme/job_enabled                           = true
+{PATH}/xenial-umbra/acme/service/hostname                      = iot.city.example.org
+
+{PATH}/xenial-umbra/acme/vault_path                            = #vaultPath acme/iot/{ENV}/xenial-umbra
+{PATH}/xenial-umbra/acme/group_count                           = 1
+
+{PATH}/xenial-umbra/acme/service/mem                           = 400
+{PATH}/xenial-umbra/acme/service/cpu                           = 200
+
+{PATH}/xenial-umbra/acme/service/image/name                    = #includeConsulKey customers/acme/iot/acme-iot-xenial-umbra/{ENV}/image_name
+{PATH}/xenial-umbra/acme/service/image/registry                = #includeConsulKey customers/acme/iot/acme-iot-xenial-umbra/{ENV}/image_registry
+{PATH}/xenial-umbra/acme/service/image/tag                     = #includeConsulKey customers/acme/iot/acme-iot-xenial-umbra/{ENV}/image_tag
+
+{PATH}/xenial-umbra/acme/service/name                          = xenial-umbra-acme
+{PATH}/xenial-umbra/acme/service/path                          = /gateways/tt/trackhub/v1
+{PATH}/xenial-umbra/acme/service/tls                           = false
+
+{PATH}/xenial-umbra/acme/service/dusky-cinder                  = #includeConsulKey {PATH}/services/dusky-cinder
+
+{PATH}/xenial-umbra/acme/service/exchange_name                 = iot-ngsi-ld
+{PATH}/xenial-umbra/acme/service/flask_env                     = production
+{PATH}/xenial-umbra/acme/service/log_level                     = INFO
+{PATH}/xenial-umbra/acme/service/debug                         = 0
+
+{PATH}/xenial-umbra/acme/service/xenial-juniper_logger         = 1
+{PATH}/xenial-umbra/acme/service/xenial-juniper_url            = http://acme.logs.service.acmenomad.consul/xenial-juniper/api/v1/push
+
+{PATH}/xenial-umbra/acme/service/disable_http_request          = 0
+{PATH}/xenial-umbra/acme/service/log_incoming_messages         = 0
+{PATH}/xenial-umbra/acme/service/log_outgoing_messages         = 0
+
+{PATH}/xenial-umbra/acme/service/batch_timeout                 = 1
+{PATH}/xenial-umbra/acme/service/batch_size                    = 50
+
+{PATH}/xenial-umbra/acme/service/endpoint_url                  = https://portal.city.example.org/api-gateway/api/{zone}/trackhub_service/V1/tracker_updates
+{PATH}/xenial-umbra/acme/service/authentication_url            = https://portal.city.example.org/api-gateway/token
+{PATH}/xenial-umbra/acme/service/grant_type                    = client_credentials
+{PATH}/xenial-umbra/acme/service/require_token                 = 1
+{PATH}/xenial-umbra/acme/service/configured_zones              = #vaultPath acme/iot/{ENV}/xenial-umbra/acme_zone_credentials
+
+{PATH}/xenial-umbra/acme/service/base_collection_api_url       = https://iot.city.example.org/ngsi-ld/v1/entities
+{PATH}/xenial-umbra/acme/service/collection_authentication_url = https://iot.city.example.org/oauth/v2/token
+{PATH}/xenial-umbra/acme/service/credentials                   = #vaultPath acme/iot/{ENV}/xenial-umbra/credentials
+{PATH}/xenial-umbra/acme/service/prefetch_count                = 50
+{PATH}/xenial-umbra/acme/service/metrics_batch_timeout         = 5

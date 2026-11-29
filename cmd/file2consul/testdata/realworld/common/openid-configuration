@@ -1,0 +1,6 @@
+{path}/openid-configuration/authorization_endpoint=/protocol/openid-connect/auth
+{path}/openid-configuration/end_session_endpoint=/protocol/openid-connect/logout
+{path}/openid-configuration/introspection_endpoint=/protocol/openid-connect/token/introspect
+{path}/openid-configuration/jwks_uri=/protocol/openid-connect/certs
+{path}/openid-configuration/token_endpoint=/protocol/openid-connect/token
+{path}/openid-configuration/userinfo_endpoint=/protocol/openid-connect/userinfo

@@ -78,8 +78,24 @@ func (l *Loader) yamlMapping(path, prefix string, m *yaml.Node, dict map[string]
 			errs = append(errs, fmt.Errorf("%s:%d: YAML merge keys (<<) are not supported", path, k.Line))
 			continue
 		}
-		key := prefix + strings.Trim(strings.TrimSpace(l.Vars.Interpolate(k.Value)), "/")
+		raw := strings.TrimSpace(l.Vars.Interpolate(k.Value))
 		origin := Origin{File: path, Line: k.Line}
+		key := prefix + strings.Trim(raw, "/")
+		if l.KeyPrefix != "" {
+			switch {
+			case prefix == "":
+				// Top level: relative to -prefix, or absolute with a leading /.
+				resolved, err := l.resolveKey(strings.TrimRight(raw, "/"), origin)
+				if err != nil {
+					errs = append(errs, err)
+					continue
+				}
+				key = resolved
+			case strings.HasPrefix(raw, "/"):
+				errs = append(errs, fmt.Errorf("%s: key %s: an absolute key (leading /) is only allowed at the top level", origin, raw))
+				continue
+			}
+		}
 		switch {
 		case v.Kind == yaml.MappingNode && v.Style&yaml.FlowStyle == 0:
 			// Block mapping: a folder.

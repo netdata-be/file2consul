@@ -1,0 +1,4 @@
+{
+  "domain": "customers/demo/prd/domain",
+  "svc/host": "customers/demo/prd/svc/host"
+}

@@ -1,0 +1,4 @@
+{PATH}/russet-thistle/service/entrypoints     = http-prod
+{PATH}/russet-thistle/service/sentry_enabled  = false
+
+{PATH}/russet-thistle/service/browser_flow_id = 22d74eb4-14bd-4a2a-a23d-00e5912e5b76

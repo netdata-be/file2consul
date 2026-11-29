@@ -1,0 +1,45 @@
+{PATH}/zephyr-kiln/job_enabled                                            = true
+
+{PATH}/zephyr-kiln/vault_path                                             = #vaultPath acme/iot/{ENV}/zephyr-kiln
+
+{PATH}/zephyr-kiln/service/image/name                                     = #includeConsulKey customers/acme/iot/acme-iot-zephyr-kiln/{ENV}/image_name
+{PATH}/zephyr-kiln/service/image/registry                                 = #includeConsulKey customers/acme/iot/acme-iot-zephyr-kiln/{ENV}/image_registry
+{PATH}/zephyr-kiln/service/image/tag                                      = #includeConsulKey customers/acme/iot/acme-iot-zephyr-kiln/{ENV}/image_tag
+
+{PATH}/zephyr-kiln/service/name                                           = zephyr-kiln
+{PATH}/zephyr-kiln/service/path                                           = /flux/archiver/v1
+{PATH}/zephyr-kiln/service/dusky-cinder                                   = #includeConsulKey {PATH}/services/dusky-cinder
+
+{PATH}/zephyr-kiln/group_count                                            = 3
+
+{PATH}/zephyr-kiln/service/resources/mem                                  = 200
+
+{PATH}/zephyr-kiln/service/entrypoints                                    = http-uat
+{PATH}/zephyr-kiln/service/hostname                                       = iot-a.city.example.org
+{PATH}/zephyr-kiln/service/tls                                            = false
+
+{PATH}/zephyr-kiln/service/gunicorn/threads                               = 2
+{PATH}/zephyr-kiln/service/gunicorn/workers                               = 1
+
+{PATH}/zephyr-kiln/service/xenial-juniper/enabled                         = 1
+{PATH}/zephyr-kiln/service/xenial-juniper/url                             = http://acme.logs.service.acmenomad.consul/xenial-juniper/api/v1/push
+
+{PATH}/zephyr-kiln/service/otlp/endpoint                                  = http://alloy-otel-http.service.consul:80/v1/traces
+{PATH}/zephyr-kiln/service/otlp/enabled                                   = 1
+
+{PATH}/zephyr-kiln/service/service_name                                   = archiver_uat
+{PATH}/zephyr-kiln/service/mongodb                                        = #includeConsulKey {PATH}/services/mongodb
+{PATH}/zephyr-kiln/service/archiver/binding                               = Subscription.OrbitPulseLogged.Regionunit.#
+{PATH}/zephyr-kiln/service/archiver/flux_history_ttl                       = 2592000
+{PATH}/zephyr-kiln/service/archiver/flux_history_ttl_md5_checksum          = a0a06df4733f8139db66a31c393b960a
+{PATH}/zephyr-kiln/service/vault_role                                     = #includeConsulKey {PATH}/services/vault_role
+{PATH}/zephyr-kiln/service/vault_url                                      = #includeConsulKey {PATH}/services/vault_url
+{PATH}/zephyr-kiln/service/auth                                           = #includeConsulKey {PATH}/services/auth
+{PATH}/zephyr-kiln/service/timescale_enabled                              = 1
+{PATH}/zephyr-kiln/service/mongo_enabled                                  = 0
+{PATH}/zephyr-kiln/service/postgres/hosts                                 = #includeConsulKey {PATH}/services/postgres/hosts
+{PATH}/zephyr-kiln/service/postgres/vault_path                            = #vaultPath acme/iot/{ENV}/zephyr-kiln/postgres
+{PATH}/zephyr-kiln/service/postgres/db_name                               = acme-iot-flux-archive-{ENV}
+{PATH}/zephyr-kiln/service/flux_history_retention_policy_days              = 10
+{PATH}/zephyr-kiln/service/flux_history_retention_policy_days_md5_checksum = 1f6e27d236189de96bcc63ddb5f98b66
+{PATH}/zephyr-kiln/service/enable_observed_by_version                     = 1

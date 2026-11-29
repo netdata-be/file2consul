@@ -1,0 +1,37 @@
+{PATH}/xenial-cinder/group_count                  = 1
+{PATH}/xenial-cinder/vault_path                   = #vaultPath acme/iot/{ENV}/xenial-cinder
+
+{PATH}/xenial-cinder/service/cpu                  = 200
+{PATH}/xenial-cinder/service/mem                  = 512
+
+{PATH}/xenial-cinder/service/image/name           = #includeConsulKey customers/acme/iot/acme-iot-xenial-cinder/{ENV}/image_name
+{PATH}/xenial-cinder/service/image/registry       = #includeConsulKey customers/acme/iot/acme-iot-xenial-cinder/{ENV}/image_registry
+{PATH}/xenial-cinder/service/image/tag            = #includeConsulKey customers/acme/iot/acme-iot-xenial-cinder/{ENV}/image_tag
+
+{PATH}/xenial-cinder/service/credentials          = #vaultPath acme/iot/{ENV}/xenial-cinder/credentials
+{PATH}/xenial-cinder/service/name                 = xenial-cinder
+{PATH}/xenial-cinder/service/path                 = /reporting/api
+{PATH}/xenial-cinder/service/tls                  = false
+
+{PATH}/xenial-cinder/service/auth                 = #includeConsulKey {PATH}/services/auth
+{PATH}/xenial-cinder/service/hostname             = #includeConsulKey {PATH}/services/public_domain
+{PATH}/xenial-cinder/service/oidc                 = #includeConsulKey {PATH}/openid-configuration
+{PATH}/xenial-cinder/service/oidc/code_endpoint   = /auth_code
+{PATH}/xenial-cinder/service/oidc/logout_endpoint = /logout
+{PATH}/xenial-cinder/service/sentry_enabled       = false
+{PATH}/xenial-cinder/service/sentry_dsn_frontend  = http://localhost
+{PATH}/xenial-cinder/service/sentry_dsn           = https://0000@sentry.example.io/1
+{PATH}/xenial-cinder/service/export_max_rows      = 10000
+
+
+{PATH}/xenial-cinder/job_enabled                  = true
+{PATH}/xenial-cinder/service/entrypoints          = http-prod
+{PATH}/xenial-cinder/service/hostname             = iot.city.example.org
+{PATH}/xenial-cinder/service/tls                  = false
+{PATH}/xenial-cinder/service/mongodb              = #includeConsulKey {PATH}/services/mongodb
+
+{PATH}/xenial-cinder/service/frontend_url         = https://iot.city.example.org/reporting/
+
+
+{PATH}/xenial-cinder/service/tracing_endpoint     = http://alloy-otel-http.service.consul:80/v1/traces
+{PATH}/xenial-cinder/service/environment          = prod

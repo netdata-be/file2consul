@@ -1,0 +1,3 @@
+variable "flavour" {
+  type = number
+}

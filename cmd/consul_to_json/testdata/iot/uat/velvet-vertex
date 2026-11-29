@@ -1,0 +1,41 @@
+{PATH}/velvet-vertex/group_count                        = 2
+
+{PATH}/velvet-vertex/service/mem                        = 2048
+
+{PATH}/velvet-vertex/service/entrypoints                = http-uat
+
+{PATH}/velvet-vertex/service/context_broker_base_url    = https://iot-a.city.example.org
+{PATH}/velvet-vertex/service/download_url_prefix        = https://iot-a.city.example.org/iiif/2
+
+{PATH}/velvet-vertex/service/gunicorn_threads           = 2
+{PATH}/velvet-vertex/service/gunicorn_workers           = 2
+{PATH}/velvet-vertex/service/health_worker_port         = 8001
+
+{PATH}/velvet-vertex/service/xenial-juniper_logger      = 1
+{PATH}/velvet-vertex/service/xenial-juniper_url         = http://acme.logs.service.acmenomad.consul/xenial-juniper/api/v1/push
+
+{PATH}/velvet-vertex/service/otlp_endpoint              = http://alloy-otel-http.service.consul:80/v1/traces
+{PATH}/velvet-vertex/service/otlp_export_enabled        = 0
+
+{PATH}/velvet-vertex/service/s3_trusted_ca              = @s3_trusted_ca.pem
+{PATH}/velvet-vertex/service/acme_trusted_ca            = @acme_trusted_ca.pem
+
+{PATH}/velvet-vertex/service/hostname                   = iot-a.city.example.org
+
+{PATH}/velvet-vertex/service/service_name               = vendorl_uat
+{PATH}/velvet-vertex/service/mongodb                    = #includeConsulKey {PATH}/services/mongodb
+{PATH}/velvet-vertex/service/multi_bucket               = 1
+{PATH}/velvet-vertex/service/bucket_config              = @bucket_config.json
+{PATH}/velvet-vertex/service/bucket_config_vault        = #vaultPath acme/iot/{ENV}/s3/bucket_config_v2
+
+{PATH}/velvet-vertex/service/metrics_batch_timeout      = 0
+{PATH}/velvet-vertex/service/sentry_http_proxy          = http://proxy-srv.corp.example.internal:8080
+{PATH}/velvet-vertex/service/enable_new_properties      = 1
+{PATH}/velvet-vertex/service/timescale_enabled          = 1
+{PATH}/velvet-vertex/service/postgres/hosts             = #includeConsulKey {PATH}/services/postgres/hosts
+{PATH}/velvet-vertex/service/postgres/vault_path        = #vaultPath acme/iot/{ENV}/velvet-vertex/postgres
+{PATH}/velvet-vertex/service/postgres/db_name           = acme-iot-flux-cache-{ENV}
+{PATH}/velvet-vertex/service/timescale_issues_enabled   = 1
+{PATH}/velvet-vertex/service/enable_observed_by_version = 1
+{PATH}/velvet-vertex/service/enable_kc_auth             = 1
+{PATH}/velvet-vertex/service/context_broker_endpoint    = /iot-opal-yarrow/v1

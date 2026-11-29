@@ -1,0 +1,16 @@
+{PATH}/brisk-quill/job_enabled              = true
+
+{PATH}/brisk-quill/service/entrypoints      = http-prod
+
+{PATH}/brisk-quill/hostname                 = acme-iot-brisk-quill-uat.service.acmenomad.consul
+
+{PATH}/brisk-quill/service/postgis/host     = primary.pgsql-iot-uat.service.consul
+{PATH}/brisk-quill/service/postgis/port     = 5432
+
+{PATH}/brisk-quill/service/postgis/secrets  = #vaultPath acme/iot/uat/lunar-kiln
+{PATH}/brisk-quill/service/postgis/database = acme-iot-brisk-quill-uat
+
+{PATH}/brisk-quill/service/proxy/host       = proxy-srv.corp.example.internal
+{PATH}/brisk-quill/service/proxy/port       = 8080
+{PATH}/brisk-quill/group_count              = 2
+{PATH}/brisk-quill/service/mem              = 1024

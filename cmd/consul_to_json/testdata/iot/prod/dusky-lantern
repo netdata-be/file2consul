@@ -1,0 +1,24 @@
+{PATH}/dusky-lantern/job_enabled               = true
+{PATH}/dusky-lantern/vault_path                = #vaultPath acme/iot/{ENV}/dusky-lantern
+{PATH}/dusky-lantern/group_count               = 2
+
+{PATH}/dusky-lantern/service/mem               = 400
+{PATH}/dusky-lantern/service/cpu               = 200
+
+{PATH}/dusky-lantern/service/image/name        = #includeConsulKey customers/acme/iot/acme-iot-dusky-lantern/{ENV}/image_name
+{PATH}/dusky-lantern/service/image/registry    = #includeConsulKey customers/acme/iot/acme-iot-dusky-lantern/{ENV}/image_registry
+{PATH}/dusky-lantern/service/image/tag         = #includeConsulKey customers/acme/iot/acme-iot-dusky-lantern/{ENV}/image_tag
+
+{PATH}/dusky-lantern/service/credentials       = #vaultPath acme/iot/{ENV}/dusky-lantern/credentials
+{PATH}/dusky-lantern/service/name              = dusky-lantern
+{PATH}/dusky-lantern/service/path              = /vendorg/api/v1/push
+{PATH}/dusky-lantern/service/tls               = false
+{PATH}/dusky-lantern/service/dev_mode          = false
+{PATH}/dusky-lantern/service/user_agent        = Vendorp MLP Server
+
+{PATH}/dusky-lantern/service/dusky-cinder      = #includeConsulKey {PATH}/services/dusky-cinder
+
+{PATH}/dusky-lantern/service/incoming_exchange = iot-tt-data
+{PATH}/dusky-lantern/service/entrypoints       = http-prod
+{PATH}/dusky-lantern/service/log_level         = warning
+{PATH}/dusky-lantern/service/hostname          = ip

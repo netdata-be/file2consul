@@ -1,0 +1,19 @@
+{PATH}/dusky-cinder/job_enabled                          = true
+{PATH}/dusky-cinder/vault_path                           = #vaultPath acme/iot/{ENV}/dusky-cinder
+
+{PATH}/dusky-cinder/service/mem                          = 8192
+
+{PATH}/dusky-cinder/service/management/http_entrypoints  = http-prod
+{PATH}/dusky-cinder/service/management/https_entrypoints = https-{ENV}
+{PATH}/dusky-cinder/service/management/tls/enabled       = false
+
+{PATH}/dusky-cinder/service/image/name                   = #includeConsulKey customers/acme/iot/acme-iot-dusky-cinder/{ENV}/image_name
+{PATH}/dusky-cinder/service/image/registry               = #includeConsulKey customers/acme/iot/acme-iot-dusky-cinder/{ENV}/image_registry
+{PATH}/dusky-cinder/service/image/tag                    = #includeConsulKey customers/acme/iot/acme-iot-dusky-cinder/{ENV}/image_tag
+
+{PATH}/dusky-cinder/service/hostname                     = #includeConsulKey {PATH}/services/dusky-cinder/hostname
+
+{PATH}/dusky-cinder/service/clustering_port              = 26683
+{PATH}/dusky-cinder/service/discovery_port               = 4480
+
+{PATH}/dusky-cinder/service/external                     = true

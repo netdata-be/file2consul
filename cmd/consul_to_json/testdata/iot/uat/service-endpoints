@@ -1,0 +1,11 @@
+{PATH}/service-endpoints/collection_api   = https://iot-a.city.example.org/assetdb/v1
+{PATH}/service-endpoints/media_frontend   = https://iot-a.city.example.org/
+{PATH}/service-endpoints/media_graphql    = https://iot-a.city.example.org/api/graphql
+{PATH}/service-endpoints/image_api_ext    = https://iot-a.city.example.org/iiif/image
+{PATH}/service-endpoints/image_api_int    = https://iot-a.city.example.org/iiif/image
+{PATH}/service-endpoints/presentation_api = https://iot-a.city.example.org/iiif/presentation/v2
+{PATH}/service-endpoints/search_api       = https://iot-a.city.example.org/search/v1
+{PATH}/service-endpoints/storage_api_ext  = https://iot-a.city.example.org/storage/v1
+{PATH}/service-endpoints/storage_api_int  = https://iot-a.city.example.org/storage/v1
+
+

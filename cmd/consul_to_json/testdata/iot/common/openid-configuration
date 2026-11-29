@@ -1,0 +1,10 @@
+{PATH}/openid-configuration/authorization_endpoint = /protocol/openid-connect/auth
+{PATH}/openid-configuration/end_session_endpoint   = /protocol/openid-connect/logout
+{PATH}/openid-configuration/introspection_endpoint = /protocol/openid-connect/token/introspect
+
+{PATH}/openid-configuration/jwks_uri               = /protocol/openid-connect/certs
+{PATH}/openid-configuration/token_endpoint         = /protocol/openid-connect/token
+{PATH}/openid-configuration/userinfo_endpoint      = /protocol/openid-connect/userinfo
+
+{PATH}/openid-clients/media-frontend/openid_config = #includeConsulKey {PATH}/openid-configuration
+{PATH}/openid-clients/media-frontend/vault_path    = #vaultPath acme/iot/{ENV}/media/openid-clients/media-frontend

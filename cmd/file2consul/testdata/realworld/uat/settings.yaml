@@ -1,0 +1,6 @@
+---
+exclude_ips: ["8.8.8.8", "1.2.3.4"]
+app:
+  db:
+    host: "db.{env}.example.com"
+    port: "5432"

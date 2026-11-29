@@ -1,0 +1,28 @@
+{PATH}/xenial-wharf/job_enabled                     = true
+{PATH}/xenial-wharf/vault_path                      = #vaultPath acme/iot/{ENV}/xenial-wharf
+
+{PATH}/xenial-wharf/service/cpu                     = 200
+
+{PATH}/xenial-wharf/service/image/name              = #includeConsulKey customers/acme/iot/acme-iot-xenial-wharf/{ENV}/image_name
+{PATH}/xenial-wharf/service/image/registry          = #includeConsulKey customers/acme/iot/acme-iot-xenial-wharf/{ENV}/image_registry
+{PATH}/xenial-wharf/service/image/tag               = #includeConsulKey customers/acme/iot/acme-iot-xenial-wharf/{ENV}/image_tag
+
+{PATH}/xenial-wharf/service/credentials             = #vaultPath acme/iot/{ENV}/xenial-wharf/credentials
+{PATH}/xenial-wharf/service/name                    = xenial-wharf
+{PATH}/xenial-wharf/service/path                    = /gateways/flux/vmapi/v1
+{PATH}/xenial-wharf/service/tls                     = false
+
+{PATH}/xenial-wharf/service/dusky-cinder            = #includeConsulKey {PATH}/services/dusky-cinder
+{PATH}/xenial-wharf/service/s3                      = #includeConsulKey {PATH}/services/s3
+
+{PATH}/xenial-wharf/service/debug                   = 0
+{PATH}/xenial-wharf/service/log_level               = INFO
+
+{PATH}/xenial-wharf/service/listen_only_on_hostname = false
+
+{PATH}/xenial-wharf/service/otlp_endpoint           = localhost
+{PATH}/xenial-wharf/service/otlp_export_enabled     = 0
+
+{PATH}/xenial-wharf/service/upload_to_s3            = 1
+{PATH}/xenial-wharf/service/camera_image_downloads  = 0
+

@@ -1,0 +1,20 @@
+{PATH}/fallow-juniper/job_enabled                 = true
+
+{PATH}/fallow-juniper/service/postgres/database   = acme-iot-fallow-juniper-{ENV}
+{PATH}/fallow-juniper/service/postgres/vault_path = #vaultPath acme/iot/{ENV}/fallow-juniper/postgres
+{PATH}/fallow-juniper/service/postgres/servers    = ["pgsql-iot-uat-01.acmenomad.example.net:5432","pgsql-iot-uat-02.acmenomad.example.net:5432","pgsql-iot-uat-03.acmenomad.example.net:5432"]
+
+{PATH}/fallow-juniper/service/outgoing_proxy      = #includeConsulKey {PATH}/services/outgoing_proxy
+
+{PATH}/fallow-juniper_config/job_enabled          = true
+
+{PATH}/fallow-juniper_config/service_accounts     = @fallow-juniper_service_accounts.json
+{PATH}/fallow-juniper_config/groups               = @fallow-juniper_groups.json
+{PATH}/fallow-juniper_config/client_scopes        = [ "portal" ]
+
+{PATH}/fallow-juniper_config/smtp_server/from     = noreply@example.net
+{PATH}/fallow-juniper_config/smtp_server/host     = smtp.service.example.consul
+{PATH}/fallow-juniper_config/smtp_server/port     = 25
+{PATH}/fallow-juniper_config/smtp_server/ssl      = false
+{PATH}/fallow-juniper_config/smtp_server/starttls = false
+{PATH}/fallow-juniper_config/smtp_server/auth     = #vaultPath acme/iot/uat/fallow-juniper/smtp

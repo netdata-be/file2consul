@@ -29,6 +29,11 @@ type Loader struct {
 	PrintLines bool     // log every input line (diagnostics)
 	Exclude    []string // glob patterns for files skipped in input directories
 
+	// KeyPrefix makes the keys of the input files relative (-relative): it
+	// is put before every key, e.g. "customers/x/uat/". A key starting
+	// with "/" is absolute and taken without it. "" = keys are absolute.
+	KeyPrefix string
+
 	// Origins is filled by LoadPaths: where each key was (last) defined.
 	Origins map[string]Origin
 
@@ -37,6 +42,27 @@ type Loader struct {
 	// definition of the key stays); the caller reports it and must not
 	// prune these keys.
 	Skipped []SkippedInclude
+
+	// Unused is filled by LoadPaths: data files (JSON, certificates, ...)
+	// in an input directory that no key includes with @file. They are not
+	// read as property files; the caller reports them.
+	Unused []string
+}
+
+// dataExtensions are file types that are never property or YAML input
+// files: in an input directory they are only useful as an @include target.
+var dataExtensions = map[string]bool{
+	".json": true, ".pem": true, ".crt": true, ".cer": true, ".key": true, ".p12": true,
+	".xml": true, ".toml": true, ".hcl": true, ".tf": true, ".nomad": true, ".jwt": true,
+	".b64": true, ".base64": true, ".md": true, ".csv": true, ".sql": true, ".sh": true,
+	".png": true, ".jpg": true, ".jpeg": true, ".gif": true, ".svg": true, ".pdf": true,
+	".zip": true, ".gz": true, ".tgz": true, ".tar": true,
+}
+
+// IsDataFile reports whether name has an extension of a data file (see
+// Loader.Unused).
+func IsDataFile(name string) bool {
+	return dataExtensions[strings.ToLower(filepath.Ext(name))]
 }
 
 // SkippedInclude is a key=@file line skipped because file does not exist.
@@ -96,17 +122,18 @@ func (l *Loader) LoadPaths(paths []string) (map[string]string, error) {
 	type input struct {
 		path    string
 		fromDir bool
+		group   int // index in paths: files of one directory are one group
 	}
 	var inputs []input
 	var errs []error
-	for _, p := range paths {
+	for group, p := range paths {
 		fi, err := os.Stat(p)
 		if err != nil {
 			errs = append(errs, fmt.Errorf("input path: %w", err))
 			continue
 		}
 		if !fi.IsDir() {
-			inputs = append(inputs, input{p, false})
+			inputs = append(inputs, input{p, false, group})
 			continue
 		}
 		entries, err := os.ReadDir(p) // sorted by name
@@ -123,7 +150,7 @@ func (l *Loader) LoadPaths(paths []string) (map[string]string, error) {
 				l.log().Debug("skipping excluded file", "path", filepath.Join(p, e.Name()))
 				continue
 			}
-			inputs = append(inputs, input{filepath.Join(p, e.Name()), true})
+			inputs = append(inputs, input{filepath.Join(p, e.Name()), true, group})
 		}
 	}
 
@@ -134,14 +161,42 @@ func (l *Loader) LoadPaths(paths []string) (map[string]string, error) {
 	includes := l.includeTargets(files)
 
 	dict := make(map[string]string)
+	type keyOwner struct {
+		group int
+		Origin
+	}
+	owner := make(map[string]keyOwner)
 	l.Origins = make(map[string]Origin)
 	l.Skipped = nil
+	l.Unused = nil
 	for _, in := range inputs {
 		if in.fromDir && includes[filepath.Clean(in.path)] {
 			l.log().Debug("skipping file used as @include", "path", in.path)
 			continue
 		}
-		errs = append(errs, l.LoadFile(in.path, dict))
+		if in.fromDir && IsDataFile(in.path) {
+			l.Unused = append(l.Unused, in.path)
+			continue
+		}
+		// Later inputs override earlier ones. Within one directory a key
+		// defined by two files wins by file name order: a warning, and an
+		// error for a property file and its YAML version (app and
+		// app.yaml), which must not overlap.
+		fileDict := make(map[string]string)
+		errs = append(errs, l.LoadFile(in.path, fileDict))
+		for _, k := range slices.Sorted(maps.Keys(fileDict)) {
+			if prev, ok := owner[k]; ok && in.fromDir && prev.group == in.group && prev.File != in.path {
+				if YAMLName(prev.File) == in.path || YAMLName(in.path) == prev.File {
+					errs = append(errs, fmt.Errorf("%s: key %s is also defined in %s; a property file and its YAML version must not define the same key (remove it from one of them)",
+						l.Origins[k], k, prev.Origin))
+				} else {
+					l.log().Warn("key defined in two files of one input directory; the last file wins",
+						"key", k, "used", l.Origins[k].String(), "ignored", prev.Origin.String())
+				}
+			}
+			owner[k] = keyOwner{in.group, l.Origins[k]}
+			dict[k] = fileDict[k]
+		}
 	}
 	return dict, errors.Join(errs...)
 }
@@ -212,6 +267,23 @@ func (l *Loader) include(key, val string, origin *Origin) (result string, skip b
 	return l.Vars.Interpolate(string(data)), false, nil
 }
 
+// resolveKey applies KeyPrefix to a top-level key of an input file. With
+// relative keys, a key that already starts with the prefix (e.g. a
+// forgotten {path}/) is an error: it would end up below the prefix twice.
+func (l *Loader) resolveKey(key string, origin Origin) (string, error) {
+	if l.KeyPrefix == "" {
+		return key, nil
+	}
+	if abs, ok := strings.CutPrefix(key, "/"); ok {
+		return strings.TrimLeft(abs, "/"), nil
+	}
+	if strings.HasPrefix(key+"/", l.KeyPrefix) {
+		return "", fmt.Errorf("%s: key %s already starts with the prefix %s; with -relative, keys are relative to -prefix (remove the prefix, or write the key absolute with a leading /)",
+			origin, key, l.KeyPrefix)
+	}
+	return l.KeyPrefix + key, nil
+}
+
 // set stores a key and where it came from.
 func (l *Loader) set(dict map[string]string, key, val string, origin Origin) {
 	dict[key] = val
@@ -262,6 +334,12 @@ func (l *Loader) loadProperties(path string, data []byte, dict map[string]string
 		key := strings.TrimSpace(l.Vars.Interpolate(k))
 		val := strings.TrimSpace(l.Vars.Interpolate(v))
 		origin := Origin{File: path, Line: lineNo}
+		key, kerr := l.resolveKey(key, origin)
+		if kerr != nil {
+			errs = append(errs, kerr)
+			skipping, lastKey = true, ""
+			continue
+		}
 		val, skip, err := l.include(key, val, &origin)
 		if err != nil {
 			errs = append(errs, err)
