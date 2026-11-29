@@ -210,4 +210,4 @@ consul_to_json tf-scaffold -d stage_02 --all -o config/uat/stage_02.yaml  # ever
   listed in a comment: secrets belong in Vault (`#vaultSecret`). A `{mount_point, path, secret}` object is what
   consul_to_json makes of `#vaultPath` / `#vaultSecret`, so the comment says so.
 * Keys are below `'{PATH}'` (`--root`), the file2consul `-var path` of the environment. `--root=` writes the variables
-  at the top level. The output is sorted and grouped like `file2consul convert -sorted -grouped`.
+  at the top level, for `file2consul -relative`. The output is sorted and grouped like `file2consul convert -sorted -grouped`.

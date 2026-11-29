@@ -241,3 +241,51 @@ svc:
 		t.Errorf("grouped:\n%s\nwant:\n%s", out, want)
 	}
 }
+
+// The whole uat configuration converted with -relative, loaded with
+// -relative and -prefix, gives the same Consul keys and values as the
+// property files.
+func TestConvertRelativeFixture(t *testing.T) {
+	root := "../../cmd/consul_to_json/testdata/iot"
+	prefix := "customers/acme/iot/config/uat"
+	vars := NewVars(map[string]string{"env": "uat", "path": prefix})
+	inputs := []string{root + "/outside.properties", root + "/common", root + "/uat"}
+
+	l := &Loader{Vars: NewVars(nil)}
+	files, err := l.ConvertibleFiles(inputs)
+	if err != nil {
+		t.Fatal(err)
+	}
+	target := filepath.Join(t.TempDir(), "uat.yaml")
+	out, err := l.ConvertFiles(files, target, ConvertOptions{Sorted: true, Grouped: true, Relative: "{PATH}"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(string(out), "\n/customers:\n") || strings.Contains(string(out), "{PATH}':") {
+		t.Fatalf("expected relative keys plus absolute /customers:\n%.600s", out)
+	}
+	os.WriteFile(target, out, 0o644)
+	got, err := (&Loader{Vars: vars, KeyPrefix: prefix + "/"}).LoadPaths([]string{target})
+	if err != nil {
+		t.Fatal(err)
+	}
+	want := map[string]string{}
+	for _, in := range [][]string{{inputs[0]}, inputs[1:]} {
+		d, err := (&Loader{Vars: vars}).LoadPaths(in)
+		if err != nil {
+			t.Fatal(err)
+		}
+		for k, v := range d {
+			want[k] = v
+		}
+	}
+	if len(got) != len(want) {
+		t.Errorf("%d keys, want %d", len(got), len(want))
+	}
+	for k, v := range want {
+		if got[k] != v {
+			t.Errorf("%s = %q, want %q", k, got[k], v)
+			break
+		}
+	}
+}

@@ -246,6 +246,29 @@ raw: '{"kept": "exactly as written"}'      # quoted: the text as is
 * Several documents (`---`) are read in order; later ones override earlier ones.
 * Merge keys (`<<: *anchor`) are not supported; plain anchors and aliases are.
 
+**Relative keys (`-relative`).** By default every key in an input file is a full Consul key, so most files repeat `{path}/` on every line. With `-relative`, keys are relative to `-prefix`, and a key starting with `/` is absolute:
+
+```yaml
+---
+nimble-meadow:                       # customers/acme/iot/config/uat/nimble-meadow/...
+  job_enabled: true
+  service:
+    s3: '#includeConsulKey {PATH}/services/s3'
+
+/customers/acme/shared:              # absolute: customers/acme/shared/...
+  maintenance_window: sun 02:00-04:00
+```
+
+```sh
+file2consul -relative -prune -var path="$P" -env="$ENV" -in="common::$ENV" -uri="$CONSUL_HTTP_ADDR" -prefix="$P/"
+```
+
+* It applies to every input file of the run, YAML and property files (`nimble-meadow/job_enabled = true`, `/customers/acme/shared/x = 1`). `-relative` requires `-prefix`.
+* A key that already starts with the prefix (a forgotten `{path}/`) is an error, so a half-converted file cannot write below the prefix twice. In YAML, `/` is only allowed at the top level.
+* Values do not change: paths in `#includeConsulKey` are always absolute, so `{path}/…` stays there.
+* Absolute keys are outside `-prefix`: they are read and compared individually and never pruned, as before.
+* `file2consul convert -relative` converts existing files: the leading `{PATH}/` (any case, `-relative-prefix`) is removed, other keys are written with a leading `/`.
+
 **Converting property files.** `file2consul convert <file or directory>...` writes a YAML file next to every property file (`app` → `app.yaml`, `app.properties` → `app.yaml`), with the same keys and values:
 
 ```sh
@@ -254,6 +277,7 @@ file2consul convert -stdout config/uat/app       # print instead of writing
 file2consul convert -sorted -grouped -output=uat.yaml config/common config/uat   # everything in one file
 ```
 
+* `-relative` writes keys for `file2consul -relative` (see above). The result is checked by reading it back relative to the same prefix.
 * `-grouped` puts an empty line around every folder block, so the keys of a folder (e.g. `image:` with `name`, `registry`, `tag`) stand together.
 * `-sorted` orders every level: keys with a value first, then folders, each alphabetically. Without it the order of the files is kept.
 * `-output=<file>` writes one YAML file instead of one per property file. Files are merged in the order given, and a later file overrides keys of an earlier one, like `-in`. `@include` paths are rewritten relative to the output file.

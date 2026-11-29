@@ -7,11 +7,12 @@ import (
 	"io"
 	"io/fs"
 	"os"
+	"strings"
 
 	"github.com/netdata-be/file2consul/internal/config"
 )
 
-const convertUsage = `Usage: file2consul convert [-sorted] [-grouped] [-output=<file>] [-force] [-stdout] [-exclude=<glob>] <file or directory>...
+const convertUsage = `Usage: file2consul convert [-sorted] [-grouped] [-relative] [-output=<file>] [-force] [-stdout] [-exclude=<glob>] <file or directory>...
 
 Converts key = value property files to YAML input files with the same keys
 and values, written next to them: app -> app.yaml, app.properties ->
@@ -42,6 +43,8 @@ func runConvert(args []string, stdout, stderr io.Writer) int {
 	toStdout := flags.Bool("stdout", false, "print the YAML instead of writing files")
 	sorted := flags.Bool("sorted", false, "order every level: keys with a value first, then folders, each alphabetically (default: the order of the files)")
 	grouped := flags.Bool("grouped", false, "put an empty line around every folder block, so the keys of a folder stand together")
+	relative := flags.Bool("relative", false, "write keys relative for file2consul -relative: the leading -relative-prefix segment is removed, other keys get a leading / (absolute)")
+	relativePrefix := flags.String("relative-prefix", "{PATH}", "key segment removed with -relative (compared without case)")
 	output := flags.String("output", "", "write all files into this one YAML `file` instead of one YAML file per property file")
 	var exclude listFlag
 	flags.Var(&exclude, "exclude", "glob `pattern` for files to skip in directories (repeatable or comma-separated)")
@@ -58,6 +61,13 @@ func runConvert(args []string, stdout, stderr io.Writer) int {
 
 	l := &config.Loader{Vars: config.NewVars(nil), Exclude: exclude}
 	opt := config.ConvertOptions{Sorted: *sorted, Grouped: *grouped}
+	if *relative {
+		opt.Relative = strings.Trim(*relativePrefix, "/")
+		if opt.Relative == "" {
+			fmt.Fprintln(stderr, "file2consul convert: -relative-prefix must not be empty")
+			return 2
+		}
+	}
 	files, err := l.ConvertibleFiles(flags.Args())
 	if err != nil {
 		fmt.Fprintln(stderr, "file2consul convert:", err)

@@ -79,6 +79,10 @@ type ConvertOptions struct {
 	// Grouped puts an empty line around every folder block, so that the
 	// keys of a folder (e.g. image: name, registry, tag) stand together.
 	Grouped bool
+	// Relative writes keys relative to file2consul -relative: this leading
+	// key segment (e.g. "{PATH}", compared without case) is removed, other
+	// keys are written absolute with a leading "/". "" keeps keys as is.
+	Relative string
 }
 
 // Convert turns the key = value file at path into a YAML input file with
@@ -110,7 +114,7 @@ func (l *Loader) ConvertFiles(files []string, target string, opt ConvertOptions)
 		if isYAMLFile(f, data) {
 			return nil, fmt.Errorf("%s is already a YAML file", f)
 		}
-		rest, err := parseProperties(root, data, filepath.Dir(f), includeRewriter(f, target))
+		rest, err := parseProperties(root, data, filepath.Dir(f), includeRewriter(f, target), opt.Relative)
 		if err != nil {
 			return nil, fmt.Errorf("%s: %w", f, err)
 		}
@@ -124,6 +128,11 @@ func (l *Loader) ConvertFiles(files []string, target string, opt ConvertOptions)
 		return nil, err
 	}
 
+	if opt.Relative != "" {
+		// Read back relative to the same prefix, written canonically.
+		want = canonicalPrefix(want, opt.Relative)
+		raw.KeyPrefix = opt.Relative + "/"
+	}
 	wantSkipped := skippedKeys(raw.Skipped, want)
 	raw.Skipped = nil
 	got := map[string]string{}
@@ -155,6 +164,26 @@ func includeRewriter(src, target string) func(string) string {
 		}
 		return filepath.ToSlash(rel)
 	}
+}
+
+// canonicalPrefix writes the leading segment prefix of the keys of dict
+// in one spelling ({path}/x -> {PATH}/x).
+func canonicalPrefix(dict map[string]string, prefix string) map[string]string {
+	out := make(map[string]string, len(dict))
+	for k, v := range dict {
+		if rest, ok := cutPrefixFold(k, prefix+"/"); ok {
+			k = prefix + "/" + rest
+		}
+		out[k] = v
+	}
+	return out
+}
+
+func cutPrefixFold(s, prefix string) (string, bool) {
+	if len(s) >= len(prefix) && strings.EqualFold(s[:len(prefix)], prefix) {
+		return s[len(prefix):], true
+	}
+	return s, false
 }
 
 // skippedKeys returns the keys of skipped @include lines that have no
@@ -207,7 +236,7 @@ func (n *keyNode) child(name string) *keyNode {
 // parseProperties parses key = value lines like loadProperties does
 // (without interpolation and includes) into root. It returns the comment
 // lines after the last key.
-func parseProperties(root *keyNode, data []byte, dir string, include func(string) string) ([]string, error) {
+func parseProperties(root *keyNode, data []byte, dir string, include func(string) string, relative string) ([]string, error) {
 	var last *keyNode
 	var comments []string
 	skipping := false // after a skipped line: ignore its + continuation lines
@@ -240,8 +269,16 @@ func parseProperties(root *keyNode, data []byte, dir string, include func(string
 		if key == "" || strings.HasPrefix(key, "/") || strings.HasSuffix(key, "/") || strings.Contains(key, "//") {
 			return nil, fmt.Errorf("line %d: key %q cannot be written as YAML key path", lineNo, key)
 		}
+		parts := strings.Split(key, "/")
+		if relative != "" {
+			if rest, ok := cutPrefixFold(key, relative+"/"); ok && rest != "" {
+				parts = strings.Split(rest, "/")
+			} else {
+				parts[0] = "/" + parts[0] // absolute: outside the prefix
+			}
+		}
 		n := root
-		for _, part := range strings.Split(key, "/") {
+		for _, part := range parts {
 			n = n.child(part)
 		}
 		val := strings.TrimSpace(v)
