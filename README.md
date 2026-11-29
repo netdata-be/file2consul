@@ -209,6 +209,8 @@ Upgrading from older versions: unknown flags are now an error instead of being s
 
 Input files ending in `.yaml` / `.yml`, or starting with `---`, are read as YAML; all other files are `key = value` lines as before. Both can be mixed, and inheritance across `-in` works the same.
 
+Within one input directory, files are read in name order and merged. A key defined in two files of the same directory is a warning (the last file wins). For a property file and its YAML version side by side (`app` and `app.yaml`, `app.properties` and `app.yaml`) it is an error: they may complement each other, but not define the same key.
+
 ```yaml
 ---
 app:
@@ -254,7 +256,7 @@ file2consul convert -stdout config/uat/app       # print instead of writing
 * Key paths become nested mappings; values are quoted only where YAML needs it (`'{path}'`, `'@ca.pem'`, `'#vaultPath …'`). Comment lines are kept above the next key.
 * Every file is read back and compared with the original (keys, values and `@includes`, placeholders not interpolated). A file whose YAML would differ is not written.
 * YAML files, data files (`.json`, `.pem`, …) and `@include` targets in a directory are left alone. Existing `.yaml` files are only overwritten with `-force`.
-* The originals are kept. Remove them once the YAML is checked, otherwise `-in` reads both.
+* The originals are kept. Remove them once the YAML is checked: as long as both define the same keys, `-in` reports an error.
 
 ### A More complex inheritance example
 

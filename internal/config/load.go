@@ -117,17 +117,18 @@ func (l *Loader) LoadPaths(paths []string) (map[string]string, error) {
 	type input struct {
 		path    string
 		fromDir bool
+		group   int // index in paths: files of one directory are one group
 	}
 	var inputs []input
 	var errs []error
-	for _, p := range paths {
+	for group, p := range paths {
 		fi, err := os.Stat(p)
 		if err != nil {
 			errs = append(errs, fmt.Errorf("input path: %w", err))
 			continue
 		}
 		if !fi.IsDir() {
-			inputs = append(inputs, input{p, false})
+			inputs = append(inputs, input{p, false, group})
 			continue
 		}
 		entries, err := os.ReadDir(p) // sorted by name
@@ -144,7 +145,7 @@ func (l *Loader) LoadPaths(paths []string) (map[string]string, error) {
 				l.log().Debug("skipping excluded file", "path", filepath.Join(p, e.Name()))
 				continue
 			}
-			inputs = append(inputs, input{filepath.Join(p, e.Name()), true})
+			inputs = append(inputs, input{filepath.Join(p, e.Name()), true, group})
 		}
 	}
 
@@ -155,6 +156,11 @@ func (l *Loader) LoadPaths(paths []string) (map[string]string, error) {
 	includes := l.includeTargets(files)
 
 	dict := make(map[string]string)
+	type keyOwner struct {
+		group int
+		Origin
+	}
+	owner := make(map[string]keyOwner)
 	l.Origins = make(map[string]Origin)
 	l.Skipped = nil
 	l.Unused = nil
@@ -167,7 +173,25 @@ func (l *Loader) LoadPaths(paths []string) (map[string]string, error) {
 			l.Unused = append(l.Unused, in.path)
 			continue
 		}
-		errs = append(errs, l.LoadFile(in.path, dict))
+		// Later inputs override earlier ones. Within one directory a key
+		// defined by two files wins by file name order: a warning, and an
+		// error for a property file and its YAML version (app and
+		// app.yaml), which must not overlap.
+		fileDict := make(map[string]string)
+		errs = append(errs, l.LoadFile(in.path, fileDict))
+		for _, k := range slices.Sorted(maps.Keys(fileDict)) {
+			if prev, ok := owner[k]; ok && in.fromDir && prev.group == in.group && prev.File != in.path {
+				if YAMLName(prev.File) == in.path || YAMLName(in.path) == prev.File {
+					errs = append(errs, fmt.Errorf("%s: key %s is also defined in %s; a property file and its YAML version must not define the same key (remove it from one of them)",
+						l.Origins[k], k, prev.Origin))
+				} else {
+					l.log().Warn("key defined in two files of one input directory; the last file wins",
+						"key", k, "used", l.Origins[k].String(), "ignored", prev.Origin.String())
+				}
+			}
+			owner[k] = keyOwner{in.group, l.Origins[k]}
+			dict[k] = fileDict[k]
+		}
 	}
 	return dict, errors.Join(errs...)
 }

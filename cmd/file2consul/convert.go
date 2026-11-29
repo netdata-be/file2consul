@@ -21,7 +21,8 @@ files (.json, .pem, ...) and @include targets are left alone.
 Every converted file is read back and compared with the original (keys,
 values, @includes, without interpolating placeholders); a file whose YAML
 would differ is not written. The original files are kept: remove them
-once you have checked the YAML, otherwise both are read by -in.
+once you have checked the YAML: a property file and its YAML version must
+not define the same key, -in reports that as an error.
 
 Flags:
 `
@@ -100,7 +101,7 @@ func runConvert(args []string, stdout, stderr io.Writer) int {
 	if !*toStdout {
 		fmt.Fprintf(stdout, "%d file(s) converted, %d failed", written, failed)
 		if written > 0 {
-			fmt.Fprint(stdout, "; remove the original files once the YAML is checked")
+			fmt.Fprint(stdout, "; remove the original files once the YAML is checked (-in refuses keys defined in both)")
 		}
 		fmt.Fprintln(stdout)
 	}

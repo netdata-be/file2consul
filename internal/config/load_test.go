@@ -1,6 +1,7 @@
 package config
 
 import (
+	"bytes"
 	"log/slog"
 	"os"
 	"path/filepath"
@@ -244,5 +245,45 @@ func TestUnusedDataFiles(t *testing.T) {
 	l2 := &Loader{Vars: NewVars(nil)}
 	if _, err := l2.LoadPaths([]string{filepath.Join(dir, "rules.json")}); err != nil || len(l2.Unused) != 0 {
 		t.Errorf("explicit file: err=%v unused=%v", err, l2.Unused)
+	}
+}
+
+func TestDuplicateKeysInOneDirectory(t *testing.T) {
+	load := func(files map[string]string) (map[string]string, string, error) {
+		dir := t.TempDir()
+		for name, content := range files {
+			if err := os.WriteFile(filepath.Join(dir, name), []byte(content), 0o644); err != nil {
+				t.Fatal(err)
+			}
+		}
+		var buf bytes.Buffer
+		l := &Loader{Vars: NewVars(nil), Log: slog.New(slog.NewTextHandler(&buf, nil))}
+		dict, err := l.LoadPaths([]string{dir})
+		return dict, buf.String(), err
+	}
+
+	// A property file and its YAML version may complement each other...
+	dict, _, err := load(map[string]string{"app": "count = 10\n", "app.yaml": "---\nname: foo\n"})
+	if err != nil || dict["count"] != "10" || dict["name"] != "foo" {
+		t.Fatalf("merge: %v %v", dict, err)
+	}
+	// ...but not define the same key.
+	_, _, err = load(map[string]string{"app.properties": "count = 10\n", "app.yaml": "---\ncount: 12\nname: foo\n"})
+	if err == nil || !strings.Contains(err.Error(), "key count is also defined in") || !strings.Contains(err.Error(), "app.properties:1") {
+		t.Fatalf("app.properties + app.yaml with the same key: err = %v", err)
+	}
+	// Other files of one directory: the last one wins, with a warning.
+	dict, log, err := load(map[string]string{"a": "count = 10\n", "b.yaml": "---\ncount: 12\n"})
+	if err != nil || dict["count"] != "12" || !strings.Contains(log, "key defined in two files of one input directory") {
+		t.Fatalf("a + b.yaml: %v %v\n%s", dict, err, log)
+	}
+	// Separate -in layers override each other silently, as always.
+	base, over := t.TempDir(), t.TempDir()
+	os.WriteFile(filepath.Join(base, "app"), []byte("count = 10\n"), 0o644)
+	os.WriteFile(filepath.Join(over, "app.yaml"), []byte("---\ncount: 12\n"), 0o644)
+	var buf bytes.Buffer
+	l := &Loader{Vars: NewVars(nil), Log: slog.New(slog.NewTextHandler(&buf, nil))}
+	if dict, err := l.LoadPaths([]string{base, over}); err != nil || dict["count"] != "12" || strings.Contains(buf.String(), "two files") {
+		t.Fatalf("layers: %v %v %s", dict, err, buf.String())
 	}
 }
