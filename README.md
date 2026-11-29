@@ -251,9 +251,10 @@ raw: '{"kept": "exactly as written"}'      # quoted: the text as is
 ```sh
 file2consul convert config/common config/uat     # all property files in these directories
 file2consul convert -stdout config/uat/app       # print instead of writing
-file2consul convert -sorted -output=uat.yaml config/common config/uat   # everything in one file
+file2consul convert -sorted -grouped -output=uat.yaml config/common config/uat   # everything in one file
 ```
 
+* `-grouped` puts an empty line around every folder block, so the keys of a folder (e.g. `image:` with `name`, `registry`, `tag`) stand together.
 * `-sorted` orders every level: keys with a value first, then folders, each alphabetically. Without it the order of the files is kept.
 * `-output=<file>` writes one YAML file instead of one per property file. Files are merged in the order given, and a later file overrides keys of an earlier one, like `-in`. `@include` paths are rewritten relative to the output file.
 

@@ -11,7 +11,7 @@ import (
 	"github.com/netdata-be/file2consul/internal/config"
 )
 
-const convertUsage = `Usage: file2consul convert [-sorted] [-output=<file>] [-force] [-stdout] [-exclude=<glob>] <file or directory>...
+const convertUsage = `Usage: file2consul convert [-sorted] [-grouped] [-output=<file>] [-force] [-stdout] [-exclude=<glob>] <file or directory>...
 
 Converts key = value property files to YAML input files with the same keys
 and values, written next to them: app -> app.yaml, app.properties ->
@@ -41,6 +41,7 @@ func runConvert(args []string, stdout, stderr io.Writer) int {
 	force := flags.Bool("force", false, "overwrite existing .yaml files")
 	toStdout := flags.Bool("stdout", false, "print the YAML instead of writing files")
 	sorted := flags.Bool("sorted", false, "order every level: keys with a value first, then folders, each alphabetically (default: the order of the files)")
+	grouped := flags.Bool("grouped", false, "put an empty line around every folder block, so the keys of a folder stand together")
 	output := flags.String("output", "", "write all files into this one YAML `file` instead of one YAML file per property file")
 	var exclude listFlag
 	flags.Var(&exclude, "exclude", "glob `pattern` for files to skip in directories (repeatable or comma-separated)")
@@ -56,7 +57,7 @@ func runConvert(args []string, stdout, stderr io.Writer) int {
 	}
 
 	l := &config.Loader{Vars: config.NewVars(nil), Exclude: exclude}
-	opt := config.ConvertOptions{Sorted: *sorted}
+	opt := config.ConvertOptions{Sorted: *sorted, Grouped: *grouped}
 	files, err := l.ConvertibleFiles(flags.Args())
 	if err != nil {
 		fmt.Fprintln(stderr, "file2consul convert:", err)

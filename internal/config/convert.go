@@ -76,6 +76,9 @@ type ConvertOptions struct {
 	// Sorted orders every level: keys with a value first, then folders,
 	// each alphabetically. Otherwise the order of the files is kept.
 	Sorted bool
+	// Grouped puts an empty line around every folder block, so that the
+	// keys of a folder (e.g. image: name, registry, tag) stand together.
+	Grouped bool
 }
 
 // Convert turns the key = value file at path into a YAML input file with
@@ -284,7 +287,59 @@ func emitYAML(root *keyNode, trailing []string, opt ConvertOptions) ([]byte, err
 	if err := enc.Close(); err != nil {
 		return nil, err
 	}
+	if opt.Grouped {
+		return groupBlocks(b.Bytes()), nil
+	}
 	return b.Bytes(), nil
+}
+
+// groupBlocks inserts an empty line before every folder (a key whose
+// next line is indented deeper) and after the end of every folder block,
+// except at the start of a block. Comment lines stay with their key.
+func groupBlocks(data []byte) []byte {
+	lines := strings.Split(strings.TrimSuffix(string(data), "\n"), "\n")
+	indent := func(l string) int { return len(l) - len(strings.TrimLeft(l, " ")) }
+	isComment := func(l string) bool { return strings.HasPrefix(strings.TrimSpace(l), "#") }
+	// keyLine returns the index of the key line a unit starting at i
+	// belongs to (skipping its comment lines).
+	keyLine := func(i int) int {
+		for i < len(lines) && isComment(lines[i]) {
+			i++
+		}
+		return i
+	}
+	isFolder := func(k int) bool {
+		if k >= len(lines) || !strings.HasSuffix(lines[k], ":") {
+			return false
+		}
+		next := keyLine(k + 1)
+		return next < len(lines) && indent(lines[next]) > indent(lines[k])
+	}
+	var out []string
+	prevKey := -1 // key line of the previous unit
+	for i := 0; i < len(lines); {
+		if lines[i] == "---" || strings.TrimSpace(lines[i]) == "" {
+			out = append(out, lines[i])
+			i++
+			continue
+		}
+		k := keyLine(i)
+		if k >= len(lines) { // trailing comments
+			out = append(out, lines[i:]...)
+			break
+		}
+		if prevKey >= 0 {
+			pi, ki := indent(lines[prevKey]), indent(lines[k])
+			blockEnded := pi > ki
+			sibling := pi == ki && (isFolder(k) || isFolder(prevKey))
+			if (blockEnded || sibling) && out[len(out)-1] != "" {
+				out = append(out, "")
+			}
+		}
+		out = append(out, lines[i:k+1]...)
+		prevKey, i = k, k+1
+	}
+	return []byte(strings.Join(out, "\n") + "\n")
 }
 
 // sortedKeyNodes orders one level for ConvertOptions.Sorted: keys with a

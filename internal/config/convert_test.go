@@ -196,9 +196,48 @@ func TestConvertFixtureIntoOne(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	for _, sorted := range []bool{false, true} {
-		if _, err := l.ConvertFiles(files, filepath.Join(t.TempDir(), "uat.yaml"), ConvertOptions{Sorted: sorted}); err != nil {
-			t.Errorf("sorted=%v: %v", sorted, err)
+	for _, opt := range []ConvertOptions{{}, {Sorted: true}, {Grouped: true}, {Sorted: true, Grouped: true}} {
+		if _, err := l.ConvertFiles(files, filepath.Join(t.TempDir(), "uat.yaml"), opt); err != nil {
+			t.Errorf("%+v: %v", opt, err)
 		}
+	}
+}
+
+func TestConvertGrouped(t *testing.T) {
+	dir := t.TempDir()
+	src := filepath.Join(dir, "svc")
+	os.WriteFile(src, []byte(`svc/service/cpu            = 200
+svc/service/image/name     = app
+# registry of the image
+svc/service/image/registry = registry.example.org
+svc/service/image/tag      = 1.0
+svc/service/name           = svc
+svc/service/db/host        = db
+svc/enabled                = true
+`), 0o644)
+	out, err := (&Loader{Vars: NewVars(nil)}).Convert(src, ConvertOptions{Grouped: true})
+	if err != nil {
+		t.Fatal(err)
+	}
+	want := `---
+svc:
+  service:
+    cpu: 200
+
+    image:
+      name: app
+      # registry of the image
+      registry: registry.example.org
+      tag: 1.0
+
+    name: svc
+
+    db:
+      host: db
+
+  enabled: true
+`
+	if string(out) != want {
+		t.Errorf("grouped:\n%s\nwant:\n%s", out, want)
 	}
 }
