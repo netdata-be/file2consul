@@ -29,6 +29,11 @@ type Loader struct {
 	PrintLines bool     // log every input line (diagnostics)
 	Exclude    []string // glob patterns for files skipped in input directories
 
+	// KeyPrefix makes the keys of the input files relative (-relative): it
+	// is put before every key, e.g. "customers/x/uat/". A key starting
+	// with "/" is absolute and taken without it. "" = keys are absolute.
+	KeyPrefix string
+
 	// Origins is filled by LoadPaths: where each key was (last) defined.
 	Origins map[string]Origin
 
@@ -262,6 +267,23 @@ func (l *Loader) include(key, val string, origin *Origin) (result string, skip b
 	return l.Vars.Interpolate(string(data)), false, nil
 }
 
+// resolveKey applies KeyPrefix to a top-level key of an input file. With
+// relative keys, a key that already starts with the prefix (e.g. a
+// forgotten {path}/) is an error: it would end up below the prefix twice.
+func (l *Loader) resolveKey(key string, origin Origin) (string, error) {
+	if l.KeyPrefix == "" {
+		return key, nil
+	}
+	if abs, ok := strings.CutPrefix(key, "/"); ok {
+		return strings.TrimLeft(abs, "/"), nil
+	}
+	if strings.HasPrefix(key+"/", l.KeyPrefix) {
+		return "", fmt.Errorf("%s: key %s already starts with the prefix %s; with -relative, keys are relative to -prefix (remove the prefix, or write the key absolute with a leading /)",
+			origin, key, l.KeyPrefix)
+	}
+	return l.KeyPrefix + key, nil
+}
+
 // set stores a key and where it came from.
 func (l *Loader) set(dict map[string]string, key, val string, origin Origin) {
 	dict[key] = val
@@ -312,6 +334,12 @@ func (l *Loader) loadProperties(path string, data []byte, dict map[string]string
 		key := strings.TrimSpace(l.Vars.Interpolate(k))
 		val := strings.TrimSpace(l.Vars.Interpolate(v))
 		origin := Origin{File: path, Line: lineNo}
+		key, kerr := l.resolveKey(key, origin)
+		if kerr != nil {
+			errs = append(errs, kerr)
+			skipping, lastKey = true, ""
+			continue
+		}
 		val, skip, err := l.include(key, val, &origin)
 		if err != nil {
 			errs = append(errs, err)

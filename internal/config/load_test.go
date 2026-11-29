@@ -287,3 +287,51 @@ func TestDuplicateKeysInOneDirectory(t *testing.T) {
 		t.Fatalf("layers: %v %v %s", dict, err, buf.String())
 	}
 }
+
+func TestRelativeKeys(t *testing.T) {
+	dir := t.TempDir()
+	os.WriteFile(filepath.Join(dir, "svc.yaml"), []byte(`---
+nimble:
+  job_enabled: true
+  service:
+    s3: '#includeConsulKey {path}/services/s3'
+/customers/acme/shared:
+  maintenance: sun 02:00
+`), 0o644)
+	os.WriteFile(filepath.Join(dir, "more"), []byte("nimble/service/cpu = 200\n/customers/acme/img/{env}/tag = 1.4\n"), 0o644)
+	vars := NewVars(map[string]string{"path": "customers/acme/uat", "env": "uat"})
+	l := &Loader{Vars: vars, KeyPrefix: "customers/acme/uat/"}
+	dict, err := l.LoadPaths([]string{dir})
+	if err != nil {
+		t.Fatal(err)
+	}
+	want := map[string]string{
+		"customers/acme/uat/nimble/job_enabled": "true",
+		"customers/acme/uat/nimble/service/s3":  "#includeConsulKey customers/acme/uat/services/s3",
+		"customers/acme/uat/nimble/service/cpu": "200",
+		"customers/acme/shared/maintenance":     "sun 02:00",
+		"customers/acme/img/uat/tag":            "1.4",
+	}
+	if !reflect.DeepEqual(dict, want) {
+		t.Errorf("got %v\nwant %v", dict, want)
+	}
+
+	for name, content := range map[string]string{
+		"double":      "{path}/nimble/cpu = 1\n",                 // forgotten {path}/
+		"double.yaml": "---\n'{path}':\n  nimble:\n    cpu: 1\n", // same in YAML
+		"nested.yaml": "---\nnimble:\n  /abs: 1\n",               // / below the top level
+	} {
+		d := t.TempDir()
+		os.WriteFile(filepath.Join(d, name), []byte(content), 0o644)
+		_, err := (&Loader{Vars: vars, KeyPrefix: "customers/acme/uat/"}).LoadPaths([]string{d})
+		if err == nil {
+			t.Errorf("%s: no error", name)
+		}
+	}
+	// Without KeyPrefix nothing changes: keys are absolute.
+	d := t.TempDir()
+	os.WriteFile(filepath.Join(d, "abs"), []byte("{path}/nimble/cpu = 1\n"), 0o644)
+	if dict, err := (&Loader{Vars: vars}).LoadPaths([]string{d}); err != nil || dict["customers/acme/uat/nimble/cpu"] != "1" {
+		t.Errorf("absolute keys: %v %v", dict, err)
+	}
+}

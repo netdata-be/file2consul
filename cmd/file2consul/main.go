@@ -87,7 +87,7 @@ type options struct {
 	exclude                                             listFlag
 	dryRun, verbose, printLines, selfInterpolate        bool
 	impact, impactExplicit                              bool
-	strict                                              bool
+	strict, relative                                    bool
 	vaultCheck, consulRefCheck                          bool
 	vaultRole, vaultAuthPath, vaultIDTokenEnv           string
 	noColor, prune, pruneDryRun, gitlab                 bool
@@ -125,6 +125,7 @@ func parseArgs(args []string, stderr io.Writer) (*options, error) {
 	fs.StringVar(&o.pathDelim, "pathdelim", "::", "separator for lists in -in and -uri")
 	fs.StringVar(&o.dc, "dc", "", "Consul datacenter")
 	fs.StringVar(&o.prefix, "prefix", "", "key prefix read from Consul to compare against (default: longest common folder of all keys)")
+	fs.BoolVar(&o.relative, "relative", false, "keys in the input files are relative to -prefix; a key starting with / is absolute (requires -prefix)")
 	fs.StringVar(&o.saveReadable, "savereadable", "", "also write the resulting keys/values, sorted, to this file (interpolated, e.g. data/{env}.txt)")
 	fs.StringVar(&o.env, "env", "", "value for {env}")
 	fs.StringVar(&o.company, "company", "", "value for {company}")
@@ -190,6 +191,10 @@ func parseArgs(args []string, stderr io.Writer) (*options, error) {
 		// Consul prefixes are plain string prefixes: "PROD" also matches
 		// "PRODUCTION/...", so pruning requires a folder ending in "/".
 		fmt.Fprintln(stderr, "-prune requires -prefix to be a folder ending in \"/\" (e.g. -prefix=PROD/); refusing to prune the whole KV store or sibling keys")
+		return nil, errUsage
+	}
+	if o.relative && strings.Trim(o.prefix, "/") == "" {
+		fmt.Fprintln(stderr, "-relative requires -prefix: keys in the input files are relative to it")
 		return nil, errUsage
 	}
 	auditPrefixSet, lockPrefixSet, impactSet := false, false, false
@@ -295,6 +300,9 @@ func run(args []string, stdout, stderr io.Writer) int {
 
 	start := time.Now()
 	loader := &config.Loader{Vars: vars, Log: log, PrintLines: o.printLines, Exclude: o.exclude}
+	if o.relative {
+		loader.KeyPrefix = strings.Trim(o.prefix, "/") + "/"
+	}
 	desired, err := loader.LoadPaths(strings.Split(o.in, o.pathDelim))
 	if err != nil {
 		for _, line := range strings.Split(err.Error(), "\n") {

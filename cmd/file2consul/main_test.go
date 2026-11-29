@@ -499,3 +499,10 @@ func TestInvalidDirectivesStopTheRun(t *testing.T) {
 		}
 	}
 }
+
+func TestRelativeRequiresPrefix(t *testing.T) {
+	var out, errb bytes.Buffer
+	if code := run([]string{"-relative", "-in=x", "-uri=NONE"}, &out, &errb); code != 2 || !strings.Contains(errb.String(), "-relative requires -prefix") {
+		t.Errorf("exit %d: %s", code, errb.String())
+	}
+}
