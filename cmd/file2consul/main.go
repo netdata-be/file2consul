@@ -851,8 +851,9 @@ func (vc *vaultCheck) check(origins map[string]config.Origin, strict bool, log *
 	}
 	ok := true
 	verified := 0
-	for _, r := range vc.refs {
-		res := vc.client.Check(r)
+	results := vc.client.CheckAll(vc.refs, 0)
+	for i, r := range vc.refs {
+		res := results[i]
 		keys := vc.usedBy[r]
 		args := []any{"ref", string(r.Kind) + " " + r.Path, "detail", res.Detail, "keys", strings.Join(keys, ","), "defined_at", origins[keys[0]].String()}
 		switch res.Status {

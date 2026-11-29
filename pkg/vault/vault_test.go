@@ -87,6 +87,31 @@ func TestCheck(t *testing.T) {
 	}
 }
 
+func TestCheckAll(t *testing.T) {
+	c := fakeVault(t)
+	refs := []Ref{
+		{Secret, "kv/team/db"}, {Secret, "kv/team/nope"}, {Path, "kv/team/apps"},
+		{Secret, "old/apps/web"}, {Secret, "nomount/x"},
+	}
+	for range 5 { // more refs than workers, results must keep their order
+		refs = append(refs, refs[:5]...)
+	}
+	for _, workers := range []int{0, 1, 3, 100} {
+		got := c.CheckAll(refs, workers)
+		if len(got) != len(refs) {
+			t.Fatalf("workers=%d: %d results for %d refs", workers, len(got), len(refs))
+		}
+		for i, r := range refs {
+			if want := c.Check(r); got[i] != want {
+				t.Errorf("workers=%d: CheckAll[%d] (%v) = %+v, want %+v", workers, i, r, got[i], want)
+			}
+		}
+	}
+	if got := c.CheckAll(nil, 0); len(got) != 0 {
+		t.Errorf("CheckAll(nil) = %v", got)
+	}
+}
+
 // Integration: F2C_TEST_VAULT=http://127.0.0.1:8200 F2C_TEST_VAULT_TOKEN=root
 // against `vault server -dev`. The test mounts kv-v2 at f2c-v2/ and kv-v1
 // at f2c-v1/ and writes a few secrets.

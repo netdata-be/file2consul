@@ -24,6 +24,7 @@ import (
 	"path"
 	"slices"
 	"strings"
+	"sync"
 	"time"
 
 	"github.com/netdata-be/file2consul/internal/httpx"
@@ -335,6 +336,36 @@ func (c *Client) Check(ref Ref) Result {
 	r.Mount = strings.TrimSuffix(m.path, "/")
 	r.Secret = strings.Trim(strings.TrimPrefix(ref.Path+"/", m.path), "/")
 	return r
+}
+
+// DefaultWorkers is the number of references CheckAll checks at once.
+const DefaultWorkers = 8
+
+// CheckAll checks refs with up to workers concurrent checks (<= 0:
+// DefaultWorkers) and returns the results in the order of refs. Each
+// check takes a few round trips, so on a remote Vault this is what makes
+// checking many references fast.
+func (c *Client) CheckAll(refs []Ref, workers int) []Result {
+	if workers <= 0 {
+		workers = DefaultWorkers
+	}
+	workers = min(workers, len(refs))
+	out := make([]Result, len(refs))
+	next := make(chan int)
+	var wg sync.WaitGroup
+	for range workers {
+		wg.Go(func() {
+			for i := range next {
+				out[i] = c.Check(refs[i])
+			}
+		})
+	}
+	for i := range refs {
+		next <- i
+	}
+	close(next)
+	wg.Wait()
+	return out
 }
 
 func (c *Client) check(ref Ref, m *mountInfo) Result {
