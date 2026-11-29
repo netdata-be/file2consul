@@ -83,6 +83,7 @@ type options struct {
 	vars                                                varFlag
 	exclude                                             listFlag
 	dryRun, verbose, printLines, selfInterpolate        bool
+	impact, impactExplicit                              bool
 	strict                                              bool
 	vaultCheck, consulRefCheck                          bool
 	vaultRole, vaultAuthPath, vaultIDTokenEnv           string
@@ -148,6 +149,7 @@ func parseArgs(args []string, stderr io.Writer) (*options, error) {
 	fs.DurationVar(&o.lockTimeout, "lock-timeout", 10*time.Minute, "how long to wait for a Consul lock")
 	fs.IntVar(&o.auditHistory, "audit-history", DefaultAuditHistory, "number of changes kept per key in the audit trail")
 	fs.IntVar(&o.context, "context", diff.DefaultContext, "unchanged lines shown around each change in multi-line values")
+	fs.BoolVar(&o.impact, "impact", false, "show how the consul_to_json output of -prefix changes (per changed key, also through includes); default on with -gitlab or -report")
 	fs.BoolVar(&o.gitlab, "gitlab", false, "GitLab CI output: diff, plan, warnings and errors visible; info/debug logs in a collapsed section; colours on")
 	fs.StringVar(&o.cache, "cache", "", "deprecated and ignored")
 
@@ -187,11 +189,16 @@ func parseArgs(args []string, stderr io.Writer) (*options, error) {
 		fmt.Fprintln(stderr, "-prune requires -prefix to be a folder ending in \"/\" (e.g. -prefix=PROD/); refusing to prune the whole KV store or sibling keys")
 		return nil, errUsage
 	}
-	auditPrefixSet, lockPrefixSet := false, false
+	auditPrefixSet, lockPrefixSet, impactSet := false, false, false
 	fs.Visit(func(f *flag.Flag) {
 		auditPrefixSet = auditPrefixSet || f.Name == "audit-prefix"
 		lockPrefixSet = lockPrefixSet || f.Name == "lock-prefix"
+		impactSet = impactSet || f.Name == "impact"
 	})
+	o.impactExplicit = impactSet && o.impact
+	if !impactSet && (o.gitlab || o.reportPath != "" || o.mrComment) {
+		o.impact = true
+	}
 	switch {
 	case strings.EqualFold(o.lockPrefix, "NONE"):
 		o.lockPrefix = ""
@@ -464,6 +471,24 @@ func syncServer(server int, uri string, desired map[string]string, o *options, p
 	fmt.Fprintln(stdout, summary)
 	if o.report != nil {
 		o.report.addServer(uri, prefix, plan, current, summary, o.pruneDryRun)
+	}
+	if o.impact && prefix != "" {
+		groups, total, err := computeImpact(desired, current, plan, prefix, client)
+		switch {
+		case err != nil:
+			log.Warn("consul_to_json impact not computed", "error", err)
+		case o.impactExplicit || total > 0 || n[kindAdd]+n[kindUpdate]+n[kindDrift]+n[kindUntracked]+n[kindDelete] > 0:
+			if o.gl != nil {
+				o.gl.Start(fmt.Sprintf("file2consul_impact_%d", server), fmt.Sprintf("consul_to_json output: %d value(s) change", total), total > 20)
+			}
+			printImpact(stdout, groups, total, prefix)
+			if o.gl != nil {
+				o.gl.End(fmt.Sprintf("file2consul_impact_%d", server))
+			}
+			if o.report != nil {
+				o.report.addResult(impactMarkdown(groups, total, prefix))
+			}
+		}
 	}
 	if n[kindUntracked] > 0 {
 		fmt.Fprintln(stdout, "NOTE: these keys have no file2consul fingerprint yet, so a change in the files cannot be told apart from a manual edit in Consul. "+
