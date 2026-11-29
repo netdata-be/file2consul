@@ -71,40 +71,99 @@ func (l *Loader) ConvertibleFiles(paths []string) ([]string, error) {
 	return out, nil
 }
 
-// Convert turns the key = value file at path into a YAML input file with
-// the same keys and values: key paths become nested mappings, values are
-// quoted only where YAML needs it, comment lines are kept above the next
-// key. The result is read back with the YAML loader and compared with the
-// property file (both without interpolation, includes resolved relative
-// to the same directory); any difference is an error.
-func (l *Loader) Convert(path string) ([]byte, error) {
-	data, err := os.ReadFile(path)
-	if err != nil {
-		return nil, err
-	}
-	if isYAMLFile(path, data) {
-		return nil, fmt.Errorf("%s is already a YAML file", path)
-	}
-	out, err := propertiesToYAML(data)
-	if err != nil {
-		return nil, fmt.Errorf("%s: %w", path, err)
-	}
+// ConvertOptions tune Convert and ConvertFiles.
+type ConvertOptions struct {
+	// Sorted orders every level: keys with a value first, then folders,
+	// each alphabetically. Otherwise the order of the files is kept.
+	Sorted bool
+}
 
+// Convert turns the key = value file at path into a YAML input file with
+// the same keys and values, to be written to YAMLName(path): key paths
+// become nested mappings, values are quoted only where YAML needs it,
+// comment lines are kept above the next key.
+func (l *Loader) Convert(path string, opt ConvertOptions) ([]byte, error) {
+	return l.ConvertFiles([]string{path}, YAMLName(path), opt)
+}
+
+// ConvertFiles converts several property files into one YAML file, to be
+// written to target. Files are merged in order; a later file overrides
+// keys of an earlier one, like -in. @include paths are rewritten relative
+// to the directory of target.
+//
+// The result is read back with the YAML loader and compared with the
+// property files (both without interpolation, includes resolved); any
+// difference is an error.
+func (l *Loader) ConvertFiles(files []string, target string, opt ConvertOptions) ([]byte, error) {
+	root := &keyNode{index: map[string]*keyNode{}}
+	var trailing []string
 	raw := &Loader{Vars: NewVars(nil), Log: l.Log}
 	want := map[string]string{}
-	if err := raw.loadProperties(path, data, want); err != nil {
+	for _, f := range files {
+		data, err := os.ReadFile(f)
+		if err != nil {
+			return nil, err
+		}
+		if isYAMLFile(f, data) {
+			return nil, fmt.Errorf("%s is already a YAML file", f)
+		}
+		rest, err := parseProperties(root, data, filepath.Dir(f), includeRewriter(f, target))
+		if err != nil {
+			return nil, fmt.Errorf("%s: %w", f, err)
+		}
+		trailing = append(trailing, rest...)
+		if err := raw.loadProperties(f, data, want); err != nil {
+			return nil, err
+		}
+	}
+	out, err := emitYAML(root, trailing, opt)
+	if err != nil {
 		return nil, err
 	}
-	wantSkipped := len(raw.Skipped)
+
+	wantSkipped := skippedKeys(raw.Skipped, want)
 	raw.Skipped = nil
 	got := map[string]string{}
-	if err := raw.loadYAML(YAMLName(path), out, got); err != nil {
-		return nil, fmt.Errorf("%s: converted YAML does not load: %w", path, err)
+	name := files[0]
+	if len(files) > 1 {
+		name = fmt.Sprintf("%d files", len(files))
 	}
-	if !maps.Equal(want, got) || len(raw.Skipped) != wantSkipped {
-		return nil, fmt.Errorf("%s: converted YAML gives other keys or values: %s", path, firstDifference(want, got))
+	if err := raw.loadYAML(target, out, got); err != nil {
+		return nil, fmt.Errorf("%s: converted YAML does not load: %w", name, err)
+	}
+	if !maps.Equal(want, got) || !maps.Equal(wantSkipped, skippedKeys(raw.Skipped, got)) {
+		return nil, fmt.Errorf("%s: converted YAML gives other keys or values: %s", name, firstDifference(want, got))
 	}
 	return out, nil
+}
+
+// includeRewriter returns how an "@file" value of src is written in
+// target: unchanged in the same directory, otherwise relative to target.
+func includeRewriter(src, target string) func(string) string {
+	from, err1 := filepath.Abs(filepath.Dir(src))
+	to, err2 := filepath.Abs(filepath.Dir(target))
+	if err1 != nil || err2 != nil || from == to {
+		return func(inc string) string { return inc }
+	}
+	return func(inc string) string {
+		rel, err := filepath.Rel(to, filepath.Join(from, inc))
+		if err != nil {
+			return inc // the check after converting reports it
+		}
+		return filepath.ToSlash(rel)
+	}
+}
+
+// skippedKeys returns the keys of skipped @include lines that have no
+// value from another line: those are not written and never pruned.
+func skippedKeys(skipped []SkippedInclude, dict map[string]string) map[string]bool {
+	out := map[string]bool{}
+	for _, sk := range skipped {
+		if _, set := dict[sk.Key]; !set {
+			out[sk.Key] = true
+		}
+	}
+	return out
 }
 
 func firstDifference(want, got map[string]string) string {
@@ -142,12 +201,13 @@ func (n *keyNode) child(name string) *keyNode {
 	return c
 }
 
-// propertiesToYAML parses key = value lines like loadProperties does
-// (without interpolation and includes) and writes them as YAML.
-func propertiesToYAML(data []byte) ([]byte, error) {
-	root := &keyNode{index: map[string]*keyNode{}}
+// parseProperties parses key = value lines like loadProperties does
+// (without interpolation and includes) into root. It returns the comment
+// lines after the last key.
+func parseProperties(root *keyNode, data []byte, dir string, include func(string) string) ([]string, error) {
 	var last *keyNode
 	var comments []string
+	skipping := false // after a skipped line: ignore its + continuation lines
 	sc := bufio.NewScanner(bytes.NewReader(data))
 	sc.Buffer(make([]byte, 64*1024), 16*1024*1024)
 	lineNo := 0
@@ -160,10 +220,13 @@ func propertiesToYAML(data []byte) ([]byte, error) {
 		case strings.HasPrefix(line, "#"):
 			comments = append(comments, line)
 			continue
+		case strings.HasPrefix(line, "+") && len(line) > 1 && skipping:
+			continue
 		case strings.HasPrefix(line, "+") && len(line) > 1 && last != nil:
 			*last.value += "\t" + strings.TrimSpace(line[1:])
 			continue
 		}
+		skipping = false
 		k, v, ok := strings.Cut(line, "=")
 		if !ok {
 			// loadProperties ignores such lines; keep them visible.
@@ -179,6 +242,16 @@ func propertiesToYAML(data []byte) ([]byte, error) {
 			n = n.child(part)
 		}
 		val := strings.TrimSpace(v)
+		if inc, ok := strings.CutPrefix(val, "@"); ok {
+			// A missing include file skips the line and an earlier
+			// definition stays (loadProperties); without one, the
+			// include is written and skipped by the YAML loader too.
+			if _, err := os.Stat(filepath.Join(dir, inc)); err != nil && n.value != nil {
+				skipping, last = true, nil
+				continue
+			}
+			val = "@" + include(inc)
+		}
 		n.value = &val // a repeated key: the last value wins, as in loadProperties
 		if len(comments) > 0 {
 			n.comment = strings.Join(comments, "\n")
@@ -186,19 +259,21 @@ func propertiesToYAML(data []byte) ([]byte, error) {
 		}
 		last = n
 	}
-	if err := sc.Err(); err != nil {
-		return nil, err
-	}
+	return comments, sc.Err()
+}
 
+func emitYAML(root *keyNode, trailing []string, opt ConvertOptions) ([]byte, error) {
 	doc := &yaml.Node{Kind: yaml.MappingNode}
-	writeKeyNodes(doc, root.children, "")
-	if len(comments) > 0 {
-		doc.FootComment = strings.Join(comments, "\n")
+	writeKeyNodes(doc, root.children, "", opt.Sorted)
+	if len(trailing) > 0 {
+		doc.FootComment = strings.Join(trailing, "\n")
 	}
 	var b bytes.Buffer
 	b.WriteString("---\n")
 	if len(root.children) == 0 {
-		b.WriteString(doc.FootComment + "\n")
+		if doc.FootComment != "" {
+			b.WriteString(doc.FootComment + "\n")
+		}
 		return b.Bytes(), nil
 	}
 	enc := yaml.NewEncoder(&b)
@@ -212,11 +287,31 @@ func propertiesToYAML(data []byte) ([]byte, error) {
 	return b.Bytes(), nil
 }
 
+// sortedKeyNodes orders one level for ConvertOptions.Sorted: keys with a
+// value (and nothing below them) first, then folders, each alphabetically.
+func sortedKeyNodes(nodes []*keyNode) []*keyNode {
+	out := slices.Clone(nodes)
+	isFolder := func(n *keyNode) bool { return len(n.children) > 0 }
+	slices.SortStableFunc(out, func(a, b *keyNode) int {
+		if fa, fb := isFolder(a), isFolder(b); fa != fb {
+			if fa {
+				return 1
+			}
+			return -1
+		}
+		return strings.Compare(a.name, b.name)
+	})
+	return out
+}
+
 // writeKeyNodes adds nodes to the mapping m, one nesting level per key
 // segment. A key that has a value and keys below it (e.g. an
 // #includeConsulKey that is extended) is written as a value plus
 // "key/child" entries, because a YAML key cannot be both.
-func writeKeyNodes(m *yaml.Node, nodes []*keyNode, prefix string) {
+func writeKeyNodes(m *yaml.Node, nodes []*keyNode, prefix string, sorted bool) {
+	if sorted {
+		nodes = sortedKeyNodes(nodes)
+	}
 	for _, n := range nodes {
 		name := prefix + n.name
 		if n.value != nil {
@@ -226,12 +321,12 @@ func writeKeyNodes(m *yaml.Node, nodes []*keyNode, prefix string) {
 			v := &yaml.Node{Kind: yaml.ScalarNode, Value: *n.value}
 			m.Content = append(m.Content, k, v)
 			if len(n.children) > 0 {
-				writeKeyNodes(m, n.children, name+"/")
+				writeKeyNodes(m, n.children, name+"/", sorted)
 			}
 			continue
 		}
 		sub := &yaml.Node{Kind: yaml.MappingNode}
-		writeKeyNodes(sub, n.children, "")
+		writeKeyNodes(sub, n.children, "", sorted)
 		m.Content = append(m.Content, &yaml.Node{Kind: yaml.ScalarNode, Value: name, HeadComment: n.comment}, sub)
 	}
 }

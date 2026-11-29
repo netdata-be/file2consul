@@ -55,7 +55,7 @@ line without equals sign
 # trailing comment
 `)
 	l := &Loader{Vars: NewVars(nil)}
-	out, err := l.Convert(src)
+	out, err := l.Convert(src, ConvertOptions{})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -104,10 +104,10 @@ line without equals sign
 		t.Errorf("ConvertibleFiles = %v, want only %s (no YAML, data or include files)", files, src)
 	}
 
-	if _, err := l.Convert(write("bad", "/abs/key = 1\n")); err == nil {
+	if _, err := l.Convert(write("bad", "/abs/key = 1\n"), ConvertOptions{}); err == nil {
 		t.Error("a key starting with / must not be converted")
 	}
-	if _, err := l.Convert(yp); err == nil {
+	if _, err := l.Convert(yp, ConvertOptions{}); err == nil {
 		t.Error("a YAML file must not be converted")
 	}
 }
@@ -125,8 +125,80 @@ func TestConvertFixture(t *testing.T) {
 		t.Fatalf("only %d files found", len(files))
 	}
 	for _, f := range files {
-		if _, err := l.Convert(f); err != nil {
+		if _, err := l.Convert(f, ConvertOptions{}); err != nil {
 			t.Error(err)
+		}
+	}
+}
+
+func TestConvertSorted(t *testing.T) {
+	dir := t.TempDir()
+	src := filepath.Join(dir, "app")
+	os.WriteFile(src, []byte(`app/zeta/x      = 1
+app/name        = foo
+# the port
+app/port        = 8080
+app/alpha/y     = 2
+app/count       = 3
+`), 0o644)
+	out, err := (&Loader{Vars: NewVars(nil)}).Convert(src, ConvertOptions{Sorted: true})
+	if err != nil {
+		t.Fatal(err)
+	}
+	want := `---
+app:
+  count: 3
+  name: foo
+  # the port
+  port: 8080
+  alpha:
+    y: 2
+  zeta:
+    x: 1
+`
+	if string(out) != want {
+		t.Errorf("sorted:\n%s\nwant:\n%s", out, want)
+	}
+}
+
+func TestConvertFilesIntoOne(t *testing.T) {
+	root := t.TempDir()
+	common, uat, outDir := filepath.Join(root, "common"), filepath.Join(root, "uat"), filepath.Join(root, "out")
+	for _, d := range []string{common, uat, outDir} {
+		os.Mkdir(d, 0o755)
+	}
+	os.WriteFile(filepath.Join(common, "ca.pem"), []byte("CERT"), 0o644)
+	os.WriteFile(filepath.Join(common, "app"), []byte("app/ca = @ca.pem\napp/count = 10\napp/name = foo\n"), 0o644)
+	// uat: a missing include keeps the value of common, as with -in.
+	os.WriteFile(filepath.Join(uat, "app"), []byte("app/count = 12\napp/extra = 1\napp/name = @missing.txt\n+ ignored\n"), 0o644)
+	target := filepath.Join(outDir, "all.yaml")
+	l := &Loader{Vars: NewVars(nil)}
+	out, err := l.ConvertFiles([]string{filepath.Join(common, "app"), filepath.Join(uat, "app")}, target, ConvertOptions{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, want := range []string{"ca: '@../common/ca.pem'", "count: 12", "name: foo", "extra: 1"} {
+		if !strings.Contains(string(out), want) {
+			t.Errorf("lacks %q:\n%s", want, out)
+		}
+	}
+	if strings.Count(string(out), "count:") != 1 {
+		t.Errorf("count must appear once (uat overrides common):\n%s", out)
+	}
+}
+
+// The whole uat configuration (common, then uat) as one YAML file loads
+// to the same keys and values as the property files.
+func TestConvertFixtureIntoOne(t *testing.T) {
+	root := "../../cmd/consul_to_json/testdata/iot"
+	l := &Loader{Vars: NewVars(nil)}
+	files, err := l.ConvertibleFiles([]string{root + "/common", root + "/uat"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, sorted := range []bool{false, true} {
+		if _, err := l.ConvertFiles(files, filepath.Join(t.TempDir(), "uat.yaml"), ConvertOptions{Sorted: sorted}); err != nil {
+			t.Errorf("sorted=%v: %v", sorted, err)
 		}
 	}
 }

@@ -54,3 +54,24 @@ func TestRunConvert(t *testing.T) {
 		t.Errorf("no paths: exit %d, want 2", code)
 	}
 }
+
+func TestRunConvertOutput(t *testing.T) {
+	dir := t.TempDir()
+	os.WriteFile(filepath.Join(dir, "b"), []byte("app/b = 2\n"), 0o644)
+	os.WriteFile(filepath.Join(dir, "a"), []byte("app/a = 1\napp/z/x = 3\n"), 0o644)
+	target := filepath.Join(dir, "all.yaml")
+	var out, errb bytes.Buffer
+	if code := run([]string{"convert", "-sorted", "-output", target, dir}, &out, &errb); code != 0 {
+		t.Fatalf("exit %d: %s%s", code, out.String(), errb.String())
+	}
+	y, _ := os.ReadFile(target)
+	if string(y) != "---\napp:\n  a: 1\n  b: 2\n  z:\n    x: 3\n" {
+		t.Errorf("all.yaml:\n%s", y)
+	}
+	if _, err := os.Stat(filepath.Join(dir, "a.yaml")); err == nil {
+		t.Error("-output must not write one file per property file")
+	}
+	if code := run([]string{"convert", "-output", target, dir}, &out, &errb); code != 1 {
+		t.Errorf("existing -output without -force: exit %d", code)
+	}
+}

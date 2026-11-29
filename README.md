@@ -251,10 +251,14 @@ raw: '{"kept": "exactly as written"}'      # quoted: the text as is
 ```sh
 file2consul convert config/common config/uat     # all property files in these directories
 file2consul convert -stdout config/uat/app       # print instead of writing
+file2consul convert -sorted -output=uat.yaml config/common config/uat   # everything in one file
 ```
 
+* `-sorted` orders every level: keys with a value first, then folders, each alphabetically. Without it the order of the files is kept.
+* `-output=<file>` writes one YAML file instead of one per property file. Files are merged in the order given, and a later file overrides keys of an earlier one, like `-in`. `@include` paths are rewritten relative to the output file.
+
 * Key paths become nested mappings; values are quoted only where YAML needs it (`'{path}'`, `'@ca.pem'`, `'#vaultPath …'`). Comment lines are kept above the next key.
-* Every file is read back and compared with the original (keys, values and `@includes`, placeholders not interpolated). A file whose YAML would differ is not written.
+* Every result is read back and compared with the original files (keys, values and `@includes`, placeholders not interpolated). A YAML file that would differ is not written.
 * YAML files, data files (`.json`, `.pem`, …) and `@include` targets in a directory are left alone. Existing `.yaml` files are only overwritten with `-force`.
 * The originals are kept. Remove them once the YAML is checked: as long as both define the same keys, `-in` reports an error.
 

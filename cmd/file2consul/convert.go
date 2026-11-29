@@ -11,17 +11,19 @@ import (
 	"github.com/netdata-be/file2consul/internal/config"
 )
 
-const convertUsage = `Usage: file2consul convert [-force] [-stdout] [-exclude=<glob>] <file or directory>...
+const convertUsage = `Usage: file2consul convert [-sorted] [-output=<file>] [-force] [-stdout] [-exclude=<glob>] <file or directory>...
 
 Converts key = value property files to YAML input files with the same keys
 and values, written next to them: app -> app.yaml, app.properties ->
-app.yaml. Directories are converted like -in reads them: YAML files, data
-files (.json, .pem, ...) and @include targets are left alone.
+app.yaml. With -output all files go into one YAML file instead, merged in
+the order given (a later file overrides keys of an earlier one, like -in).
+Directories are converted like -in reads them: YAML files, data files
+(.json, .pem, ...) and @include targets are left alone.
 
-Every converted file is read back and compared with the original (keys,
-values, @includes, without interpolating placeholders); a file whose YAML
+Every result is read back and compared with the original files (keys,
+values, @includes, without interpolating placeholders); a YAML file that
 would differ is not written. The original files are kept: remove them
-once you have checked the YAML: a property file and its YAML version must
+once you have checked the YAML. A property file and its YAML version must
 not define the same key, -in reports that as an error.
 
 Flags:
@@ -38,6 +40,8 @@ func runConvert(args []string, stdout, stderr io.Writer) int {
 	}
 	force := flags.Bool("force", false, "overwrite existing .yaml files")
 	toStdout := flags.Bool("stdout", false, "print the YAML instead of writing files")
+	sorted := flags.Bool("sorted", false, "order every level: keys with a value first, then folders, each alphabetically (default: the order of the files)")
+	output := flags.String("output", "", "write all files into this one YAML `file` instead of one YAML file per property file")
 	var exclude listFlag
 	flags.Var(&exclude, "exclude", "glob `pattern` for files to skip in directories (repeatable or comma-separated)")
 	if err := flags.Parse(args); err != nil {
@@ -52,6 +56,7 @@ func runConvert(args []string, stdout, stderr io.Writer) int {
 	}
 
 	l := &config.Loader{Vars: config.NewVars(nil), Exclude: exclude}
+	opt := config.ConvertOptions{Sorted: *sorted}
 	files, err := l.ConvertibleFiles(flags.Args())
 	if err != nil {
 		fmt.Fprintln(stderr, "file2consul convert:", err)
@@ -61,6 +66,36 @@ func runConvert(args []string, stdout, stderr io.Writer) int {
 		fmt.Fprintln(stderr, "file2consul convert: no property files found")
 		return 1
 	}
+
+	// write stores out in target, or prints it with -stdout.
+	write := func(target string, out []byte) error {
+		if *toStdout {
+			fmt.Fprintf(stdout, "# %s\n%s", target, out)
+			return nil
+		}
+		if _, err := os.Stat(target); err == nil && !*force {
+			return fmt.Errorf("%s exists (use -force to overwrite)", target)
+		} else if err != nil && !errors.Is(err, fs.ErrNotExist) {
+			return err
+		}
+		return os.WriteFile(target, out, 0o644)
+	}
+
+	if *output != "" {
+		out, err := l.ConvertFiles(files, *output, opt)
+		if err == nil {
+			err = write(*output, out)
+		}
+		if err != nil {
+			fmt.Fprintln(stderr, "error:", err)
+			return 1
+		}
+		if !*toStdout {
+			fmt.Fprintf(stdout, "%d file(s) -> %s; remove the original files once the YAML is checked\n", len(files), *output)
+		}
+		return 0
+	}
+
 	targets := map[string]string{}
 	failed, written := 0, 0
 	for _, f := range files {
@@ -71,31 +106,18 @@ func runConvert(args []string, stdout, stderr io.Writer) int {
 			continue
 		}
 		targets[target] = f
-		out, err := l.Convert(f)
+		out, err := l.Convert(f, opt)
+		if err == nil {
+			err = write(target, out)
+		}
 		if err != nil {
-			fmt.Fprintln(stderr, "error:", err)
+			fmt.Fprintf(stderr, "skip %s: %v\n", f, err)
 			failed++
 			continue
 		}
-		if *toStdout {
-			fmt.Fprintf(stdout, "# %s\n%s", target, out)
-			continue
+		if !*toStdout {
+			fmt.Fprintf(stdout, "%s -> %s\n", f, target)
 		}
-		if _, err := os.Stat(target); err == nil && !*force {
-			fmt.Fprintf(stderr, "skip %s: %s exists (use -force to overwrite)\n", f, target)
-			failed++
-			continue
-		} else if err != nil && !errors.Is(err, fs.ErrNotExist) {
-			fmt.Fprintln(stderr, "error:", err)
-			failed++
-			continue
-		}
-		if err := os.WriteFile(target, out, 0o644); err != nil {
-			fmt.Fprintln(stderr, "error:", err)
-			failed++
-			continue
-		}
-		fmt.Fprintf(stdout, "%s -> %s\n", f, target)
 		written++
 	}
 	if !*toStdout {
