@@ -7,6 +7,7 @@ import (
 	"maps"
 	"os"
 	"path/filepath"
+	"regexp"
 	"slices"
 	"strings"
 
@@ -352,6 +353,9 @@ func GroupBlocks(data []byte) []byte {
 		next := keyLine(k + 1)
 		return next < len(lines) && indent(lines[next]) > indent(lines[k])
 	}
+	// blockScalar reports whether line k starts a literal or folded block
+	// (key: |, key: >-, - |2): its content lines are copied as they are.
+	blockScalar := regexp.MustCompile(`(^|:|-)\s+[|>][-+0-9]*\s*(#.*)?$`)
 	var out []string
 	prevKey := -1 // key line of the previous unit
 	for i := 0; i < len(lines); {
@@ -375,6 +379,13 @@ func GroupBlocks(data []byte) []byte {
 		}
 		out = append(out, lines[i:k+1]...)
 		prevKey, i = k, k+1
+		if blockScalar.MatchString(lines[k]) {
+			// Copy the block content: deeper indented or empty lines.
+			for i < len(lines) && (strings.TrimSpace(lines[i]) == "" || indent(lines[i]) > indent(lines[k])) {
+				out = append(out, lines[i])
+				i++
+			}
+		}
 	}
 	return []byte(strings.Join(out, "\n") + "\n")
 }

@@ -51,6 +51,10 @@ Generate json (or yaml) output based on consul path
                                    or off
       --consul-path-file=FILE      File for --consul-path=file. Default: next to -f, e.g.
                                    consul.auto.tfvars.json -> consul.consul_path.json
+      --yaml-file=FILE             Also write the output as YAML for reading: sorted, vault token redacted,
+                                   values from other Consul keys (includes) marked with "# from <key>".
+                                   Default: next to -f, e.g. consul.auto.tfvars.json -> consul.vars.yaml
+                                   (Terraform does not load it); "off" disables it.
       --env-file=FILE              Write shell exports for VAULT_ADDR (from vault.schema/address/port
                                    in the output) and CONSUL_HTTP_TOKEN (if read from Vault)
 
@@ -195,6 +199,7 @@ type config struct {
 	envFile       string
 	consulPath    string // inline | file | off
 	consulPathOut string
+	yamlFile      string // inspection YAML: "" = default next to -f, "off" = none
 }
 
 func parseArgs(args []string) (*config, error) {
@@ -227,6 +232,7 @@ func parseArgs(args []string) (*config, error) {
 	str(&cfg.envFile, "env-file")
 	str(&cfg.consulPath, "consul-path")
 	str(&cfg.consulPathOut, "consul-path-file")
+	str(&cfg.yamlFile, "yaml-file")
 	fs.BoolVar(&cfg.debug, "d", false, "")
 	fs.BoolVar(&cfg.debug, "debug", false, "")
 	removeToken := fs.Bool("remove-vault-token", false, "")
@@ -245,6 +251,12 @@ func parseArgs(args []string) (*config, error) {
 			cfg.basepathSet = true
 		}
 	})
+	switch {
+	case cfg.yamlFile == "off" || cfg.yamlFile == "none":
+		cfg.yamlFile = ""
+	case cfg.yamlFile == "" && cfg.outputFile != "" && cfg.outputFormat != "yaml":
+		cfg.yamlFile = defaultYAMLFile(cfg.outputFile)
+	}
 	switch cfg.consulPath {
 	case "", "inline":
 		cfg.consulPath = "inline"
@@ -423,6 +435,12 @@ func run(cfg *config, log *logger) (int, error) {
 		}
 	}
 
+	// For the inspection YAML: where every value comes from.
+	origins := map[string]string{}
+	if cfg.yamlFile != "" {
+		collectConsulPaths(output, "", origins)
+	}
+
 	if cfg.consulPath != "inline" {
 		paths := map[string]string{}
 		stripConsulPath(output, "", paths)
@@ -492,6 +510,21 @@ func run(cfg *config, log *logger) (int, error) {
 		}
 	} else {
 		fmt.Println(string(rendered))
+	}
+
+	if cfg.yamlFile != "" {
+		raw := func(key string) (string, bool) {
+			kv, ok := store.keys[key]
+			return string(kv.Value), ok
+		}
+		y, err := inspectYAML(final, origins, cfg.basepath, raw)
+		if err != nil {
+			return 2, fatalf("Rendering %s: %v", cfg.yamlFile, err)
+		}
+		log.Infof("Writing YAML for inspection (vault token redacted) to : %s", cfg.yamlFile)
+		if err := writeFileAtomic(cfg.yamlFile, y, 0o600); err != nil {
+			return 2, fatalf("Writing %s: %v", cfg.yamlFile, err)
+		}
 	}
 
 	if cfg.envFile != "" {

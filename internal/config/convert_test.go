@@ -289,3 +289,31 @@ func TestConvertRelativeFixture(t *testing.T) {
 		}
 	}
 }
+
+func TestGroupBlocksKeepsBlockScalars(t *testing.T) {
+	in := `---
+a: 1
+cert: |
+  line one
+    indented
+  key: not a key
+b:
+  c: 2
+d: 3
+`
+	want := `---
+a: 1
+cert: |
+  line one
+    indented
+  key: not a key
+
+b:
+  c: 2
+
+d: 3
+`
+	if got := string(GroupBlocks([]byte(in))); got != want {
+		t.Errorf("GroupBlocks:\n%s\nwant:\n%s", got, want)
+	}
+}
