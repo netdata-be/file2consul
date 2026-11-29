@@ -8,6 +8,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"reflect"
 	"strings"
 	"testing"
 )
@@ -154,3 +155,33 @@ func TestWriteFileAtomic(t *testing.T) {
 	}
 }
 
+func TestConsulPathModes(t *testing.T) {
+	if got := defaultConsulPathFile("/terraform/consul.auto.tfvars.json"); got != "/terraform/consul.consul_path.json" {
+		t.Errorf("default file: %s", got)
+	}
+	out := map[string]any{
+		"_consul_path": map[string]any{"a": "base/a"},
+		"a":            "x",
+		"svc":          map[string]any{"_consul_path": map[string]any{"port": "base/svc/port"}, "port": int64(1)},
+		"list":         []any{map[string]any{"_consul_path": map[string]any{"k": "inc/k"}, "k": "v"}},
+	}
+	paths := map[string]string{}
+	stripConsulPath(out, "", paths)
+	want := map[string]string{"a": "base/a", "svc/port": "base/svc/port"}
+	if !reflect.DeepEqual(paths, want) {
+		t.Errorf("paths = %v, want %v", paths, want)
+	}
+	rendered, _ := renderJSON(out)
+	if strings.Contains(string(rendered), "_consul_path") {
+		t.Errorf("_consul_path not stripped:\n%s", rendered)
+	}
+	for _, args := range [][]string{{"--consul-path=bogus"}, {"--consul-path=file"}} {
+		if _, err := parseArgs(args); err == nil {
+			t.Errorf("parseArgs(%v): expected error", args)
+		}
+	}
+	cfg, err := parseArgs([]string{"--consul-path=file", "-f", "out/consul.auto.tfvars.json"})
+	if err != nil || cfg.consulPathOut != "out/consul.consul_path.json" {
+		t.Errorf("parseArgs: %+v %v", cfg, err)
+	}
+}

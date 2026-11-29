@@ -5,6 +5,7 @@
 package main
 
 import (
+	"encoding/json"
 	"errors"
 	"flag"
 	"fmt"
@@ -43,6 +44,11 @@ Generate json (or yaml) output based on consul path
       --set-if-present=KEY=VALUE   Same as --set, but silently ignored if KEY is not used. Repeatable.
       --consul-token-from-vault=P  Read a Consul token from Vault path P (e.g. consul/creds/tfstates)
                                    before reading Consul. Failure is a warning, not an error.
+      --consul-path=MODE           Where the _consul_path metadata goes: inline (default, a _consul_path map
+                                   on every level), file (a separate flat JSON file, see --consul-path-file)
+                                   or off
+      --consul-path-file=FILE      File for --consul-path=file. Default: next to -f, e.g.
+                                   consul.auto.tfvars.json -> consul.consul_path.json
       --env-file=FILE              Write shell exports for VAULT_ADDR (from vault.schema/address/port
                                    in the output) and CONSUL_HTTP_TOKEN (if read from Vault)
 
@@ -185,6 +191,8 @@ type config struct {
 	overrides     map[string]*override
 	consulTokenVP string
 	envFile       string
+	consulPath    string // inline | file | off
+	consulPathOut string
 }
 
 func parseArgs(args []string) (*config, error) {
@@ -215,6 +223,8 @@ func parseArgs(args []string) (*config, error) {
 	str(&cfg.vault.scheme, "vault-scheme")
 	str(&cfg.consulTokenVP, "consul-token-from-vault")
 	str(&cfg.envFile, "env-file")
+	str(&cfg.consulPath, "consul-path")
+	str(&cfg.consulPathOut, "consul-path-file")
 	fs.BoolVar(&cfg.debug, "d", false, "")
 	fs.BoolVar(&cfg.debug, "debug", false, "")
 	removeToken := fs.Bool("remove-vault-token", false, "")
@@ -233,6 +243,20 @@ func parseArgs(args []string) (*config, error) {
 			cfg.basepathSet = true
 		}
 	})
+	switch cfg.consulPath {
+	case "", "inline":
+		cfg.consulPath = "inline"
+	case "file":
+		if cfg.consulPathOut == "" {
+			if cfg.outputFile == "" {
+				return nil, fmt.Errorf("--consul-path=file needs -f or --consul-path-file")
+			}
+			cfg.consulPathOut = defaultConsulPathFile(cfg.outputFile)
+		}
+	case "off":
+	default:
+		return nil, fmt.Errorf("--consul-path needs to be one of these: [ inline | file | off ]")
+	}
 	if cfg.outputFormat != "json" && cfg.outputFormat != "yaml" {
 		return nil, fmt.Errorf("--output-format needs to be one of these: [ json | yaml ]")
 	}
@@ -392,6 +416,21 @@ func run(cfg *config, log *logger) (int, error) {
 		}
 	}
 
+	if cfg.consulPath != "inline" {
+		paths := map[string]string{}
+		stripConsulPath(output, "", paths)
+		if cfg.consulPath == "file" {
+			raw, err := json.MarshalIndent(paths, "", "    ")
+			if err != nil {
+				return 2, fatalf("Rendering %s: %v", cfg.consulPathOut, err)
+			}
+			log.Infof("Writing _consul_path metadata (%d keys) to : %s", len(paths), cfg.consulPathOut)
+			if err := writeFileAtomic(cfg.consulPathOut, append(raw, '\n'), 0o644); err != nil {
+				return 2, fatalf("Writing %s: %v", cfg.consulPathOut, err)
+			}
+		}
+	}
+
 	if cfg.addVaultToken {
 		switch v := output["vault"].(type) {
 		case nil:
@@ -506,6 +545,45 @@ func vaultAddrFromOutput(output map[string]any) (string, error) {
 		parts = append(parts, fmt.Sprint(val))
 	}
 	return parts[0] + "://" + parts[1] + ":" + parts[2], nil
+}
+
+// defaultConsulPathFile derives the metadata file name from the output
+// file; it must not end in .auto.tfvars.json, or Terraform would load it.
+func defaultConsulPathFile(output string) string {
+	dir, base := filepath.Split(output)
+	for _, suffix := range []string{".auto.tfvars.json", ".tfvars.json", ".json", ".yaml", ".yml"} {
+		if strings.HasSuffix(base, suffix) {
+			base = strings.TrimSuffix(base, suffix)
+			break
+		}
+	}
+	return dir + base + ".consul_path.json"
+}
+
+// stripConsulPath removes the _consul_path maps from v and records them
+// in out as a flat map: output path ("a/b/c") -> Consul key. Maps inside
+// lists are stripped but not recorded.
+func stripConsulPath(v any, prefix string, out map[string]string) {
+	switch t := v.(type) {
+	case map[string]any:
+		if meta, ok := t[consulPathKey].(map[string]any); ok {
+			if out != nil {
+				for k, key := range meta {
+					if s, ok := key.(string); ok {
+						out[prefix+k] = s
+					}
+				}
+			}
+			delete(t, consulPathKey)
+		}
+		for k, x := range t {
+			stripConsulPath(x, prefix+k+"/", out)
+		}
+	case []any:
+		for _, x := range t {
+			stripConsulPath(x, "", nil)
+		}
+	}
 }
 
 func shellQuote(s string) string {

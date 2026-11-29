@@ -89,6 +89,7 @@ Errors are reported for every key. The value becomes `[Err. …]` and the run ex
 | Command | Purpose |
 |---|---|
 | `consul_to_json -b PATH -f FILE [-o json\|yaml]` | Generate the document |
+| `--consul-path=inline\|file\|off` | Where the `_consul_path` metadata goes. `inline` (default): a `_consul_path` map on every level, as Terraform/consul-template code may use it. `file`: a separate flat JSON file (`{"svc/service/hostname": "<consul key>"}`), by default next to `-f` (`consul.auto.tfvars.json` → `consul.consul_path.json`, which Terraform does not load), or `--consul-path-file`. `off`: no metadata. |
 | `--defaults=FILE` | Deep-merge the Consul data into this YAML file (read with YAML 1.1 rules, lists are appended) |
 | `--set KEY=VALUE` / `--set-if-present KEY=VALUE` | Replace the value of Consul key KEY by the literal string VALUE wherever it ends up (also through includes). `--set` exits 3 when KEY is not used. |
 | `--consul-token-from-vault PATH` | Read a Consul token from Vault (e.g. `consul/creds/tfstates`) before reading Consul. If that token is denied (403), the previous token is used. |
