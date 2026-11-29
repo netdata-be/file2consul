@@ -444,6 +444,10 @@ func syncServer(server int, uri string, desired map[string]string, o *options, p
 		log.Error("Consul reference check failed; nothing written to Consul")
 		return false
 	}
+	if !checkKeyFolder(newRefState(desired, current, kept, plan, prefix, client), o.origins, o.strict, log) {
+		log.Error("key/folder check failed; nothing written to Consul")
+		return false
+	}
 	var ops []consul.Op
 	for _, c := range plan {
 		if c.kind == kindAdopt {

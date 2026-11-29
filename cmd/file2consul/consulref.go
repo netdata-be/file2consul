@@ -50,7 +50,38 @@ type refState struct {
 // lookup returns whether path exists as a key or folder after the run,
 // and whether it only exists now because of keys this run deletes.
 func (s *refState) lookup(path string) (exists, onlyPruned bool, err error) {
-	matches := func(k string) bool { return k == path || strings.HasPrefix(k, path+"/") }
+	return s.find(path, func(k string) bool { return k == path || strings.HasPrefix(k, path+"/") })
+}
+
+// folder returns whether path is a folder (has keys below it) after the run.
+func (s *refState) folder(path string) (bool, error) {
+	exists, _, err := s.find(path, func(k string) bool { return strings.HasPrefix(k, path+"/") })
+	return exists, err
+}
+
+// value returns the value of a single key after the run.
+func (s *refState) value(key string) (string, bool, error) {
+	if v, ok := s.desired[key]; ok {
+		return v, true, nil
+	}
+	if s.kept[key] || s.deleted[key] {
+		return "", false, nil
+	}
+	if e, ok := s.current[key]; ok {
+		return e.Value, true, nil
+	}
+	if strings.HasPrefix(key+"/", s.prefix) {
+		return "", false, nil
+	}
+	entries, err := s.client.GetKeys([]string{key})
+	if err != nil {
+		return "", false, err
+	}
+	e, ok := entries[key]
+	return e.Value, ok, nil
+}
+
+func (s *refState) find(path string, matches func(string) bool) (exists, onlyPruned bool, err error) {
 	for k := range s.desired {
 		if matches(k) {
 			return true, false, nil
@@ -105,12 +136,7 @@ func checkConsulRefs(desired map[string]string, current map[string]consul.Entry,
 	if len(refs) == 0 {
 		return true
 	}
-	st := &refState{desired: desired, current: current, kept: kept, deleted: map[string]bool{}, prefix: prefix, client: client, outside: map[string][]string{}}
-	for _, c := range plan {
-		if c.kind == kindDelete {
-			st.deleted[c.key] = true
-		}
-	}
+	st := newRefState(desired, current, kept, plan, prefix, client)
 	ok := true
 	checked := 0
 	for _, r := range refs {
