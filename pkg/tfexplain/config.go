@@ -30,15 +30,16 @@ type config struct {
 }
 
 type variable struct {
-	Name       string
-	Type       cty.Type // cty.DynamicPseudoType when untyped or "any"
-	Typed      bool
-	Defaults   *typeexpr.Defaults
-	Default    cty.Value // cty.NilVal when there is no default
-	Sensitive  bool
-	Nullable   bool
-	Primitive  bool // type is a primitive type: TF_VAR_ values are raw strings
-	hasDefault bool
+	Name        string
+	Type        cty.Type // cty.DynamicPseudoType when untyped or "any"
+	Typed       bool
+	Defaults    *typeexpr.Defaults
+	Default     cty.Value // cty.NilVal when there is no default
+	Sensitive   bool
+	Nullable    bool
+	Description string
+	Primitive   bool // type is a primitive type: TF_VAR_ values are raw strings
+	hasDefault  bool
 }
 
 type moduleCall struct {
@@ -190,6 +191,11 @@ func decodeVariable(b *hcl.Block) (*variable, error) {
 			return nil, diags
 		}
 		v.Default, v.hasDefault = val, true
+	}
+	if attr, ok := content.Attributes["description"]; ok {
+		if val, d := attr.Expr.Value(nil); !d.HasErrors() && val.Type() == cty.String && val.IsKnown() && !val.IsNull() {
+			v.Description = val.AsString()
+		}
 	}
 	for _, flag := range []struct {
 		name string

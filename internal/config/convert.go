@@ -288,15 +288,15 @@ func emitYAML(root *keyNode, trailing []string, opt ConvertOptions) ([]byte, err
 		return nil, err
 	}
 	if opt.Grouped {
-		return groupBlocks(b.Bytes()), nil
+		return GroupBlocks(b.Bytes()), nil
 	}
 	return b.Bytes(), nil
 }
 
-// groupBlocks inserts an empty line before every folder (a key whose
+// GroupBlocks inserts an empty line before every folder (a key whose
 // next line is indented deeper) and after the end of every folder block,
 // except at the start of a block. Comment lines stay with their key.
-func groupBlocks(data []byte) []byte {
+func GroupBlocks(data []byte) []byte {
 	lines := strings.Split(strings.TrimSuffix(string(data), "\n"), "\n")
 	indent := func(l string) int { return len(l) - len(strings.TrimLeft(l, " ")) }
 	isComment := func(l string) bool { return strings.HasPrefix(strings.TrimSpace(l), "#") }
