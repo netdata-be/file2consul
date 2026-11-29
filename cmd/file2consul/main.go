@@ -260,6 +260,9 @@ func run(args []string, stdout, stderr io.Writer) int {
 	} else {
 		log = cli.NewLogger(stderr, o.verbose, logColor)
 	}
+	consul.OnRetry = func(method, url string, err error, wait time.Duration, attempt, attempts int) {
+		log.Warn("Consul request failed, retrying", "method", method, "url", url, "error", err, "wait", wait, "attempt", fmt.Sprintf("%d/%d", attempt, attempts))
+	}
 	if o.cache != "" {
 		log.Warn("-cache is deprecated and ignored; changes are computed against the live Consul state")
 	}

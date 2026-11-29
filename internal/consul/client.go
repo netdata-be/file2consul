@@ -7,7 +7,6 @@ import (
 	"fmt"
 	"hash/fnv"
 	"io"
-	"net"
 	"net/http"
 	"net/http/httptrace"
 	"net/url"
@@ -15,8 +14,11 @@ import (
 	"regexp"
 	"strconv"
 	"strings"
+	"sync"
 	"sync/atomic"
 	"time"
+
+	"github.com/netdata-be/file2consul/internal/httpx"
 )
 
 var statRequests, statNewConns int64
@@ -46,19 +48,31 @@ const (
 	DefaultTxnMaxBytes = 512 * 1024
 )
 
+// OnRetry, if set, is called before a transient failure (network error,
+// 429, 5xx) of an idempotent request is retried.
+var OnRetry func(method, url string, err error, wait time.Duration, attempt, attempts int)
+
+var (
+	sharedOnce sync.Once
+	sharedHTTP *http.Client
+	sharedErr  error
+)
+
 // sharedHTTPClient is reused for every Consul call so TCP (and TLS)
 // connections are kept alive and re-used instead of re-dialled per key.
-var sharedHTTPClient = &http.Client{
-	Timeout: 60 * time.Second,
-	Transport: &http.Transport{
-		Proxy:               http.ProxyFromEnvironment,
-		DialContext:         (&net.Dialer{Timeout: 10 * time.Second, KeepAlive: 30 * time.Second}).DialContext,
-		MaxIdleConns:        16,
-		MaxIdleConnsPerHost: 16,
-		IdleConnTimeout:     90 * time.Second,
-		TLSHandshakeTimeout: 10 * time.Second,
-		ForceAttemptHTTP2:   true,
-	},
+// TLS settings come from CONSUL_CACERT / CONSUL_HTTP_SSL_VERIFY.
+func sharedHTTPClient() (*http.Client, error) {
+	sharedOnce.Do(func() {
+		sharedHTTP, sharedErr = httpx.NewClient(httpx.Options{
+			TLS: httpx.ConsulTLSFromEnv(),
+			Warn: func(method, url string, err error, wait time.Duration, attempt, attempts int) {
+				if OnRetry != nil {
+					OnRetry(method, url, err, wait, attempt, attempts)
+				}
+			},
+		})
+	})
+	return sharedHTTP, sharedErr
 }
 
 // Client talks to one Consul server over a shared, keep-alive HTTP client.
@@ -70,23 +84,49 @@ type Client struct {
 
 	TxnMaxOps   int // operations per transaction
 	TxnMaxBytes int // request body size per transaction
+
+	initErr error
 }
 
+// NewClient returns a client for serverURI with the token from
+// CONSUL_HTTP_TOKEN. Invalid TLS settings are reported by the first request.
 func NewClient(serverURI string, dataCenter string) *Client {
+	h, err := sharedHTTPClient()
 	return &Client{
 		BaseURI:    strings.TrimRight(serverURI, "/"),
 		DataCenter: dataCenter,
 		Token:      os.Getenv("CONSUL_HTTP_TOKEN"),
-		HTTP:       sharedHTTPClient,
+		HTTP:       h,
 
 		TxnMaxOps:   DefaultTxnMaxOps,
 		TxnMaxBytes: DefaultTxnMaxBytes,
+		initErr:     err,
 	}
+}
+
+// StatusError is a Consul answer with an unexpected HTTP status.
+type StatusError struct {
+	What   string
+	Status int
+	Body   string
+}
+
+func (e *StatusError) Error() string {
+	return fmt.Sprintf("%s status=%d body=%s", e.What, e.Status, e.Body)
 }
 
 // do executes a request and always drains + closes the body, which is
 // required for the underlying connection to be returned to the pool.
 func (c *Client) do(method string, path string, query url.Values, body []byte) (int, http.Header, []byte, error) {
+	return c.doReq(method, path, query, body, false)
+}
+
+// doReq is do with idempotent marking a request (e.g. a read-only
+// transaction) as safe to retry.
+func (c *Client) doReq(method string, path string, query url.Values, body []byte, idempotent bool) (int, http.Header, []byte, error) {
+	if c.initErr != nil {
+		return 0, nil, nil, fmt.Errorf("Consul TLS settings: %w", c.initErr)
+	}
 	if query == nil {
 		query = url.Values{}
 	}
@@ -106,6 +146,9 @@ func (c *Client) do(method string, path string, query url.Values, body []byte) (
 		return 0, nil, nil, err
 	}
 	req = req.WithContext(httptrace.WithClientTrace(req.Context(), connTrace))
+	if idempotent {
+		req = httpx.Idempotent(req)
+	}
 	if c.Token != "" {
 		req.Header.Set("X-Consul-Token", c.Token)
 	}
@@ -153,12 +196,58 @@ func (c *Client) GetTree(prefix string) (map[string]Entry, error) {
 	return out, c.get(prefix, true, out)
 }
 
-// GetKeys fetches the given keys one request each (over the same
-// connection). Keys that do not exist are absent from the result.
+// GetKeys fetches the given keys, in as few transactions as possible.
+// Keys that do not exist are absent from the result.
 func (c *Client) GetKeys(keys []string) (map[string]Entry, error) {
+	trees, err := c.GetTrees(keys)
+	if err != nil {
+		return nil, err
+	}
 	out := make(map[string]Entry, len(keys))
 	for _, k := range keys {
-		if err := c.get(k, false, out); err != nil {
+		if e, ok := trees[k]; ok {
+			out[k] = e
+		}
+	}
+	return out, nil
+}
+
+// GetTrees reads every key below each prefix (Consul prefixes are plain
+// string prefixes) with read-only transactions of up to TxnMaxOps
+// "get-tree" operations. A single prefix is read with one GET.
+func (c *Client) GetTrees(prefixes []string) (map[string]Entry, error) {
+	out := make(map[string]Entry)
+	if len(prefixes) == 1 {
+		return out, c.get(prefixes[0], true, out)
+	}
+	limit := max(c.TxnMaxOps, 1)
+	for start := 0; start < len(prefixes); start += limit {
+		chunk := prefixes[start:min(start+limit, len(prefixes))]
+		ops := make([]txnOp, len(chunk))
+		for i, p := range chunk {
+			ops[i] = txnOp{KV: txnKV{Verb: "get-tree", Key: p}}
+		}
+		body, _ := json.Marshal(ops)
+		status, _, resp, err := c.doReq("PUT", "/v1/txn", nil, body, true)
+		if err != nil {
+			return nil, err
+		}
+		if status != http.StatusOK {
+			return nil, &StatusError{What: "consul txn get-tree", Status: status, Body: strings.TrimSpace(string(resp))}
+		}
+		var r struct {
+			Results []struct{ KV *rawEntry }
+		}
+		if err := json.Unmarshal(resp, &r); err != nil {
+			return nil, fmt.Errorf("decode txn get-tree: %v", err)
+		}
+		var raw []rawEntry
+		for _, res := range r.Results {
+			if res.KV != nil {
+				raw = append(raw, *res.KV)
+			}
+		}
+		if err := decodeEntries(raw, out); err != nil {
 			return nil, err
 		}
 	}
@@ -179,18 +268,24 @@ func (c *Client) get(key string, recurse bool, out map[string]Entry) error {
 		return nil // key or prefix does not exist yet
 	}
 	if status != http.StatusOK {
-		return fmt.Errorf("GET kv key=%q status=%d body=%s", key, status, strings.TrimSpace(string(body)))
+		return &StatusError{What: fmt.Sprintf("GET kv key=%q", key), Status: status, Body: strings.TrimSpace(string(body))}
 	}
-	var raw []struct {
-		Key         string
-		Value       *string
-		Flags       uint64
-		ModifyIndex uint64
-		Session     string
-	}
+	var raw []rawEntry
 	if err := json.Unmarshal(body, &raw); err != nil {
 		return fmt.Errorf("decode kv key=%q: %v", key, err)
 	}
+	return decodeEntries(raw, out)
+}
+
+type rawEntry struct {
+	Key         string
+	Value       *string
+	Flags       uint64
+	ModifyIndex uint64
+	Session     string
+}
+
+func decodeEntries(raw []rawEntry, out map[string]Entry) error {
 	for _, r := range raw {
 		val := ""
 		if r.Value != nil {
@@ -454,7 +549,7 @@ func (c *Client) ListKeys(prefix string) ([]string, error) {
 		return nil, nil
 	}
 	if status != http.StatusOK {
-		return nil, fmt.Errorf("GET kv keys prefix=%q status=%d body=%s", prefix, status, strings.TrimSpace(string(body)))
+		return nil, &StatusError{What: fmt.Sprintf("GET kv keys prefix=%q", prefix), Status: status, Body: strings.TrimSpace(string(body))}
 	}
 	var keys []string
 	if err := json.Unmarshal(body, &keys); err != nil {
