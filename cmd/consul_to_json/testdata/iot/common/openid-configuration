@@ -6,5 +6,5 @@
 {PATH}/openid-configuration/token_endpoint         = /protocol/openid-connect/token
 {PATH}/openid-configuration/userinfo_endpoint      = /protocol/openid-connect/userinfo
 
-{PATH}/openid-clients/media-frontend/openid_config  = #includeConsulKey {PATH}/openid-configuration
-{PATH}/openid-clients/media-frontend/vault_path     = #vaultPath acme/iot/{ENV}/media/openid-clients/media-frontend
+{PATH}/openid-clients/media-frontend/openid_config = #includeConsulKey {PATH}/openid-configuration
+{PATH}/openid-clients/media-frontend/vault_path    = #vaultPath acme/iot/{ENV}/media/openid-clients/media-frontend

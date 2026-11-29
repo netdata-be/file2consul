@@ -1,22 +1,22 @@
-{PATH}/brisk-cinder/group_count                    = 1
-{PATH}/brisk-cinder/job_enabled                    = false
-{PATH}/brisk-cinder/vault_path                     = #vaultPath acme/iot/{ENV}/media
+{PATH}/brisk-cinder/group_count            = 1
+{PATH}/brisk-cinder/job_enabled            = false
+{PATH}/brisk-cinder/vault_path             = #vaultPath acme/iot/{ENV}/media
 
-{PATH}/brisk-cinder/service/image/name             = #includeConsulKey customers/acme/iot/acme-iot-brisk-cinder/{ENV}/image_name
-{PATH}/brisk-cinder/service/image/registry         = #includeConsulKey customers/acme/iot/acme-iot-brisk-cinder/{ENV}/image_registry
-{PATH}/brisk-cinder/service/image/tag              = #includeConsulKey customers/acme/iot/acme-iot-brisk-cinder/{ENV}/image_tag
+{PATH}/brisk-cinder/service/image/name     = #includeConsulKey customers/acme/iot/acme-iot-brisk-cinder/{ENV}/image_name
+{PATH}/brisk-cinder/service/image/registry = #includeConsulKey customers/acme/iot/acme-iot-brisk-cinder/{ENV}/image_registry
+{PATH}/brisk-cinder/service/image/tag      = #includeConsulKey customers/acme/iot/acme-iot-brisk-cinder/{ENV}/image_tag
 
-{PATH}/brisk-cinder/service/cpu                    = 200
-{PATH}/brisk-cinder/service/mem                    = 256
+{PATH}/brisk-cinder/service/cpu            = 200
+{PATH}/brisk-cinder/service/mem            = 256
 
-{PATH}/brisk-cinder/service/credentials            = #vaultPath acme/iot/{ENV}/media/credentials
-{PATH}/brisk-cinder/service/entrypoints            = http-prod
-{PATH}/brisk-cinder/service/tls                    = false
+{PATH}/brisk-cinder/service/credentials    = #vaultPath acme/iot/{ENV}/media/credentials
+{PATH}/brisk-cinder/service/entrypoints    = http-prod
+{PATH}/brisk-cinder/service/tls            = false
 
-{PATH}/brisk-cinder/service/auth                   = #includeConsulKey {PATH}/services/auth
-{PATH}/brisk-cinder/service/endpoints              = #includeConsulKey {PATH}/service-endpoints
-{PATH}/brisk-cinder/service/hostname               = #includeConsulKey {PATH}/services/public_domain
-{PATH}/brisk-cinder/service/dusky-cinder               = #includeConsulKey {PATH}/services/dusky-cinder
-{PATH}/brisk-cinder/service/s3                     = #includeConsulKey {PATH}/services/s3
-{PATH}/brisk-cinder/service/vault_role             = #includeConsulKey {PATH}/services/vault_role
-{PATH}/brisk-cinder/service/vault_url              = #includeConsulKey {PATH}/services/vault_url
+{PATH}/brisk-cinder/service/auth           = #includeConsulKey {PATH}/services/auth
+{PATH}/brisk-cinder/service/endpoints      = #includeConsulKey {PATH}/service-endpoints
+{PATH}/brisk-cinder/service/hostname       = #includeConsulKey {PATH}/services/public_domain
+{PATH}/brisk-cinder/service/dusky-cinder   = #includeConsulKey {PATH}/services/dusky-cinder
+{PATH}/brisk-cinder/service/s3             = #includeConsulKey {PATH}/services/s3
+{PATH}/brisk-cinder/service/vault_role     = #includeConsulKey {PATH}/services/vault_role
+{PATH}/brisk-cinder/service/vault_url      = #includeConsulKey {PATH}/services/vault_url

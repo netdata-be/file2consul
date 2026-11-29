@@ -1,10 +1,10 @@
-{PATH}/brisk-meadow/service/entrypoints   = http-uat
-{PATH}/brisk-meadow/service/hostname      = iot-a.city.example.org
+{PATH}/brisk-meadow/service/entrypoints           = http-uat
+{PATH}/brisk-meadow/service/hostname              = iot-a.city.example.org
 
-{PATH}/brisk-meadow/service/enable_auth   = false
+{PATH}/brisk-meadow/service/enable_auth           = false
 
-{PATH}/brisk-meadow/service/s3_trusted_ca = @s3_trusted_ca.pem
-{PATH}/services/s3/cache_bucket_name = iot-iiif-a
-{PATH}/brisk-meadow/service/source_static  = HttpSource
-{PATH}/brisk-meadow/service/http_source_prefix = https://iot-a.city.example.org/storage/v1/image/
+{PATH}/brisk-meadow/service/s3_trusted_ca         = @s3_trusted_ca.pem
+{PATH}/services/s3/cache_bucket_name              = iot-iiif-a
+{PATH}/brisk-meadow/service/source_static         = HttpSource
+{PATH}/brisk-meadow/service/http_source_prefix    = https://iot-a.city.example.org/storage/v1/image/
 {PATH}/brisk-meadow/service/cache/derivative_type = S3Cache

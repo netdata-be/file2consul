@@ -1,5 +1,5 @@
-{PATH}/misty-cinder/service/entrypoints         = http-prod
-{PATH}/misty-cinder/service/hostname            = acme-iot-misty-cinder-uat.service.acmenomad.consul
+{PATH}/misty-cinder/service/entrypoints            = http-prod
+{PATH}/misty-cinder/service/hostname               = acme-iot-misty-cinder-uat.service.acmenomad.consul
 {PATH}/misty-cinder/service/observation_collection = iot_metrics
 
-{PATH}/misty-cinder/service/mongodb             = #includeConsulKey {PATH}/services/mongodb
+{PATH}/misty-cinder/service/mongodb                = #includeConsulKey {PATH}/services/mongodb

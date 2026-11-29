@@ -1,27 +1,27 @@
-{PATH}/kestrel-meadow/job_enabled                                    = true
-{PATH}/kestrel-meadow/group_count                                    = 2
-{PATH}/kestrel-meadow/service/resources/mem                          = 500
+{PATH}/kestrel-meadow/job_enabled                                       = true
+{PATH}/kestrel-meadow/group_count                                       = 2
+{PATH}/kestrel-meadow/service/resources/mem                             = 500
 
-{PATH}/kestrel-meadow/service/gunicorn/threads                       = 1
-{PATH}/kestrel-meadow/service/gunicorn/workers                       = 2
+{PATH}/kestrel-meadow/service/gunicorn/threads                          = 1
+{PATH}/kestrel-meadow/service/gunicorn/workers                          = 2
 
-{PATH}/kestrel-meadow/service/xenial-juniper/enabled                           = 0
-{PATH}/kestrel-meadow/service/xenial-juniper/url                               = http://acme.logs.service.acmenomad.consul/xenial-juniper/api/v1/push
+{PATH}/kestrel-meadow/service/xenial-juniper/enabled                    = 0
+{PATH}/kestrel-meadow/service/xenial-juniper/url                        = http://acme.logs.service.acmenomad.consul/xenial-juniper/api/v1/push
 
-{PATH}/kestrel-meadow/service/otlp_endpoint                          = localhost:4317
-{PATH}/kestrel-meadow/service/otlp_export_enabled                    = 0
+{PATH}/kestrel-meadow/service/otlp_endpoint                             = localhost:4317
+{PATH}/kestrel-meadow/service/otlp_export_enabled                       = 0
 
-{PATH}/kestrel-meadow/service/rabbit_prefetch_count/flux             = 1
-{PATH}/kestrel-meadow/service/rabbit_prefetch_count/tt               = 1
-{PATH}/kestrel-meadow/service/sentry_http_proxy                      = http://proxy-srv.corp.example.internal:8080
-{PATH}/kestrel-meadow/service/timescale_enabled                      = 1
-{PATH}/kestrel-meadow/service/mongo_enabled                          = 0
-{PATH}/kestrel-meadow/service/postgres/hosts                         = #includeConsulKey {PATH}/services/postgres/hosts
-{PATH}/kestrel-meadow/service/postgres/vault_path                    = #vaultPath acme/iot/{ENV}/iot-kestrel-meadow/postgres
-{PATH}/kestrel-meadow/service/postgres/db_name                       = acme-iot-metrics-{ENV}
-{PATH}/kestrel-meadow/service/otlp/endpoint                          = http://alloy-otel-http.service.consul:80/v1/traces
-{PATH}/kestrel-meadow/service/otlp/enabled                           = 1
-{PATH}/kestrel-meadow/service/metric_retention_policy_days           = 10
-{PATH}/kestrel-meadow/service/metric_retention_policy_days_md5_checksum    = 1f6e27d236189de96bcc63ddb5f98b66
+{PATH}/kestrel-meadow/service/rabbit_prefetch_count/flux                 = 1
+{PATH}/kestrel-meadow/service/rabbit_prefetch_count/tt                  = 1
+{PATH}/kestrel-meadow/service/sentry_http_proxy                         = http://proxy-srv.corp.example.internal:8080
+{PATH}/kestrel-meadow/service/timescale_enabled                         = 1
+{PATH}/kestrel-meadow/service/mongo_enabled                             = 0
+{PATH}/kestrel-meadow/service/postgres/hosts                            = #includeConsulKey {PATH}/services/postgres/hosts
+{PATH}/kestrel-meadow/service/postgres/vault_path                       = #vaultPath acme/iot/{ENV}/iot-kestrel-meadow/postgres
+{PATH}/kestrel-meadow/service/postgres/db_name                          = acme-iot-metrics-{ENV}
+{PATH}/kestrel-meadow/service/otlp/endpoint                             = http://alloy-otel-http.service.consul:80/v1/traces
+{PATH}/kestrel-meadow/service/otlp/enabled                              = 1
+{PATH}/kestrel-meadow/service/metric_retention_policy_days              = 10
+{PATH}/kestrel-meadow/service/metric_retention_policy_days_md5_checksum = 1f6e27d236189de96bcc63ddb5f98b66
 
 1f6e27d236189de96bcc63ddb5f98b66

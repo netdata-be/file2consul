@@ -1,17 +1,17 @@
-{PATH}/brisk-garnet/group_count             = 1
-{PATH}/brisk-garnet/job_enabled             = true
+{PATH}/brisk-garnet/group_count            = 1
+{PATH}/brisk-garnet/job_enabled            = true
 
-{PATH}/brisk-garnet/service/cpu             = 200
-{PATH}/brisk-garnet/service/mem             = 256
+{PATH}/brisk-garnet/service/cpu            = 200
+{PATH}/brisk-garnet/service/mem            = 256
 
-{PATH}/brisk-garnet/service/image/name      = #includeConsulKey customers/acme/iot/acme-iot-brisk-garnet/{ENV}/image_name
-{PATH}/brisk-garnet/service/image/registry  = #includeConsulKey customers/acme/iot/acme-iot-brisk-garnet/{ENV}/image_registry
-{PATH}/brisk-garnet/service/image/tag       = #includeConsulKey customers/acme/iot/acme-iot-brisk-garnet/{ENV}/image_tag
+{PATH}/brisk-garnet/service/image/name     = #includeConsulKey customers/acme/iot/acme-iot-brisk-garnet/{ENV}/image_name
+{PATH}/brisk-garnet/service/image/registry = #includeConsulKey customers/acme/iot/acme-iot-brisk-garnet/{ENV}/image_registry
+{PATH}/brisk-garnet/service/image/tag      = #includeConsulKey customers/acme/iot/acme-iot-brisk-garnet/{ENV}/image_tag
 
-{PATH}/brisk-garnet/service/name            = brisk-garnet
-{PATH}/brisk-garnet/service/path            = /drones
-{PATH}/brisk-garnet/service/tls             = false
-{PATH}/brisk-garnet/service/entrypoints     = http-uat
-{PATH}/brisk-garnet/service/hostname        = iot-a.city.example.org
+{PATH}/brisk-garnet/service/name           = brisk-garnet
+{PATH}/brisk-garnet/service/path           = /drones
+{PATH}/brisk-garnet/service/tls            = false
+{PATH}/brisk-garnet/service/entrypoints    = http-uat
+{PATH}/brisk-garnet/service/hostname       = iot-a.city.example.org
 
-{PATH}/brisk-garnet/service/api_url         = https://iot-a.city.example.org/uas/archiver/v1
+{PATH}/brisk-garnet/service/api_url        = https://iot-a.city.example.org/uas/archiver/v1

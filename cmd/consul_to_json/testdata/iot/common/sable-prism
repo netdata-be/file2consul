@@ -1,23 +1,23 @@
-{PATH}/sable-prism/vault_path                                     = #vaultPath acme/iot/{ENV}/sable-prism
+{PATH}/sable-prism/vault_path                               = #vaultPath acme/iot/{ENV}/sable-prism
 
-{PATH}/sable-prism/service/image/name                             = #includeConsulKey customers/acme/iot/acme-iot-sable-prism/{ENV}/image_name
-{PATH}/sable-prism/service/image/registry                         = #includeConsulKey customers/acme/iot/acme-iot-sable-prism/{ENV}/image_registry
-{PATH}/sable-prism/service/image/tag                              = #includeConsulKey customers/acme/iot/acme-iot-sable-prism/{ENV}/image_tag
+{PATH}/sable-prism/service/image/name                       = #includeConsulKey customers/acme/iot/acme-iot-sable-prism/{ENV}/image_name
+{PATH}/sable-prism/service/image/registry                   = #includeConsulKey customers/acme/iot/acme-iot-sable-prism/{ENV}/image_registry
+{PATH}/sable-prism/service/image/tag                        = #includeConsulKey customers/acme/iot/acme-iot-sable-prism/{ENV}/image_tag
 
-{PATH}/sable-prism/service/credentials                            = #vaultPath acme/iot/{ENV}/sable-prism/credentials
-{PATH}/sable-prism/service/name                                   = sable-prism
-{PATH}/sable-prism/service/dusky-cinder                               = #includeConsulKey {PATH}/services/dusky-cinder
+{PATH}/sable-prism/service/credentials                      = #vaultPath acme/iot/{ENV}/sable-prism/credentials
+{PATH}/sable-prism/service/name                             = sable-prism
+{PATH}/sable-prism/service/dusky-cinder                     = #includeConsulKey {PATH}/services/dusky-cinder
 
-{PATH}/sable-prism/service/service_name                           = iot-sable-prism-{ENV}
-{PATH}/sable-prism/service/mongodb                                = #includeConsulKey {PATH}/services/mongodb
+{PATH}/sable-prism/service/service_name                     = iot-sable-prism-{ENV}
+{PATH}/sable-prism/service/mongodb                          = #includeConsulKey {PATH}/services/mongodb
 
-{PATH}/sable-prism/service/context_broker                         = #includeConsulKey {PATH}/service-endpoints/collection_api
+{PATH}/sable-prism/service/context_broker                   = #includeConsulKey {PATH}/service-endpoints/collection_api
 
-{PATH}/sable-prism/service/rabbit_dlq_consumers/vendorh_dlx          = acme-iot-nimble-meadow-{ENV}-dlx
-{PATH}/sable-prism/service/rabbit_dlq_consumers/vendorh_dlq          = acme-iot-nimble-meadow-{ENV}-dlq
-{PATH}/sable-prism/service/rabbit_dlq_consumers/iot2vm_dlx        = acme-iot-lunar-summit-{ENV}-dlx
-{PATH}/sable-prism/service/rabbit_dlq_consumers/iot2vm_dlq        = acme-iot-lunar-summit-{ENV}-dlq
+{PATH}/sable-prism/service/rabbit_dlq_consumers/vendorh_dlx = acme-iot-nimble-meadow-{ENV}-dlx
+{PATH}/sable-prism/service/rabbit_dlq_consumers/vendorh_dlq = acme-iot-nimble-meadow-{ENV}-dlq
+{PATH}/sable-prism/service/rabbit_dlq_consumers/iot2vm_dlx  = acme-iot-lunar-summit-{ENV}-dlx
+{PATH}/sable-prism/service/rabbit_dlq_consumers/iot2vm_dlq  = acme-iot-lunar-summit-{ENV}-dlq
 
-{PATH}/sable-prism/service/postgres/hosts                         = #includeConsulKey {PATH}/services/postgres/hosts
-{PATH}/sable-prism/service/postgres/vault_path                    = #vaultPath acme/iot/{ENV}/sable-prism/postgres
-{PATH}/sable-prism/service/postgres/db_name                       = acme-iot-metrics-{ENV}
+{PATH}/sable-prism/service/postgres/hosts                   = #includeConsulKey {PATH}/services/postgres/hosts
+{PATH}/sable-prism/service/postgres/vault_path              = #vaultPath acme/iot/{ENV}/sable-prism/postgres
+{PATH}/sable-prism/service/postgres/db_name                 = acme-iot-metrics-{ENV}

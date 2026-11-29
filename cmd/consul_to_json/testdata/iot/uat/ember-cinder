@@ -1,10 +1,10 @@
-{PATH}/ember-cinder/job_enabled                                    = true
+{PATH}/ember-cinder/job_enabled            = true
 
-{PATH}/ember-cinder/service/image/name                             = #includeConsulKey customers/acme/iot/acme-iot-sable-garnet/{ENV}/image_name
-{PATH}/ember-cinder/service/image/registry                         = #includeConsulKey customers/acme/iot/acme-iot-sable-garnet/{ENV}/image_registry
-{PATH}/ember-cinder/service/image/tag                              = #includeConsulKey customers/acme/iot/acme-iot-sable-garnet/{ENV}/image_tag
+{PATH}/ember-cinder/service/image/name     = #includeConsulKey customers/acme/iot/acme-iot-sable-garnet/{ENV}/image_name
+{PATH}/ember-cinder/service/image/registry = #includeConsulKey customers/acme/iot/acme-iot-sable-garnet/{ENV}/image_registry
+{PATH}/ember-cinder/service/image/tag      = #includeConsulKey customers/acme/iot/acme-iot-sable-garnet/{ENV}/image_tag
 
-{PATH}/ember-cinder/service/vault_role                             = #includeConsulKey {PATH}/services/vault_role
-{PATH}/ember-cinder/service/vault_url                              = #includeConsulKey {PATH}/services/vault_url
+{PATH}/ember-cinder/service/vault_role     = #includeConsulKey {PATH}/services/vault_role
+{PATH}/ember-cinder/service/vault_url      = #includeConsulKey {PATH}/services/vault_url
 
-{PATH}/ember-cinder/service/credentials                            = #vaultPath acme/iot/{ENV}/ember-cinder/auth
+{PATH}/ember-cinder/service/credentials    = #vaultPath acme/iot/{ENV}/ember-cinder/auth

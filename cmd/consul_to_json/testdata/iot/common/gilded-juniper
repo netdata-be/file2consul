@@ -1,2 +1,2 @@
-{PATH}/gilded-juniper/job_enabled  = true
+{PATH}/gilded-juniper/job_enabled              = true
 {PATH}/gilded-juniper/service/postgresql/vault = #vaultPath acme/iot/{ENV}/gilded-juniper/postgresql

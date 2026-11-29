@@ -1,71 +1,71 @@
-{PATH}/hazel-delta/zeta/job_enabled                 = true
-{PATH}/hazel-delta/zeta/group_count                 = 1
-{PATH}/hazel-delta/zeta/vault_path                  = #vaultPath acme/iot/{ENV}/hazel-delta
+{PATH}/hazel-delta/zeta/job_enabled                              = true
+{PATH}/hazel-delta/zeta/group_count                              = 1
+{PATH}/hazel-delta/zeta/vault_path                               = #vaultPath acme/iot/{ENV}/hazel-delta
 
-{PATH}/hazel-delta/zeta/service/image/name          = #includeConsulKey customers/acme/iot/acme-iot-hazel-delta/{ENV}/image_name
-{PATH}/hazel-delta/zeta/service/image/registry      = #includeConsulKey customers/acme/iot/acme-iot-hazel-delta/{ENV}/image_registry
-{PATH}/hazel-delta/zeta/service/image/tag           = #includeConsulKey customers/acme/iot/acme-iot-hazel-delta/{ENV}/image_tag
+{PATH}/hazel-delta/zeta/service/image/name                       = #includeConsulKey customers/acme/iot/acme-iot-hazel-delta/{ENV}/image_name
+{PATH}/hazel-delta/zeta/service/image/registry                   = #includeConsulKey customers/acme/iot/acme-iot-hazel-delta/{ENV}/image_registry
+{PATH}/hazel-delta/zeta/service/image/tag                        = #includeConsulKey customers/acme/iot/acme-iot-hazel-delta/{ENV}/image_tag
 
-{PATH}/hazel-delta/zeta/service/credentials         = #vaultPath acme/iot/{ENV}/hazel-delta/zeta-credentials
-{PATH}/hazel-delta/zeta/service/name                = hazel-delta-zeta
+{PATH}/hazel-delta/zeta/service/credentials                      = #vaultPath acme/iot/{ENV}/hazel-delta/zeta-credentials
+{PATH}/hazel-delta/zeta/service/name                             = hazel-delta-zeta
 
-{PATH}/hazel-delta/zeta/service/dusky-cinder            = #includeConsulKey {PATH}/services/dusky-cinder
-{PATH}/hazel-delta/zeta/service/vault_role          = #includeConsulKey {PATH}/services/vault_role
-{PATH}/hazel-delta/zeta/service/vault_url           = #includeConsulKey {PATH}/services/vault_url
-{PATH}/hazel-delta/zeta/service/auth                = #includeConsulKey {PATH}/services/auth
-{PATH}/hazel-delta/zeta/service/postgres            = #includeConsulKey {PATH}/hazel-delta/service/postgres
+{PATH}/hazel-delta/zeta/service/dusky-cinder                     = #includeConsulKey {PATH}/services/dusky-cinder
+{PATH}/hazel-delta/zeta/service/vault_role                       = #includeConsulKey {PATH}/services/vault_role
+{PATH}/hazel-delta/zeta/service/vault_url                        = #includeConsulKey {PATH}/services/vault_url
+{PATH}/hazel-delta/zeta/service/auth                             = #includeConsulKey {PATH}/services/auth
+{PATH}/hazel-delta/zeta/service/postgres                         = #includeConsulKey {PATH}/hazel-delta/service/postgres
 
-{PATH}/hazel-delta/zeta/service/cpu                 = 200
-{PATH}/hazel-delta/zeta/service/mem                 = 1000
+{PATH}/hazel-delta/zeta/service/cpu                              = 200
+{PATH}/hazel-delta/zeta/service/mem                              = 1000
 
-{PATH}/hazel-delta/zeta/service/entrypoints         = http-uat
-{PATH}/hazel-delta/zeta/service/hostname            = iot-a.city.example.org
-{PATH}/hazel-delta/zeta/service/path                = /gateways/zeta/ngsi-ld/v1
-{PATH}/hazel-delta/zeta/service/tls                 = false
+{PATH}/hazel-delta/zeta/service/entrypoints                      = http-uat
+{PATH}/hazel-delta/zeta/service/hostname                         = iot-a.city.example.org
+{PATH}/hazel-delta/zeta/service/path                             = /gateways/zeta/ngsi-ld/v1
+{PATH}/hazel-delta/zeta/service/tls                              = false
 
-{PATH}/hazel-delta/zeta/service/log_level           = INFO
-{PATH}/hazel-delta/zeta/service/debug               = 0
+{PATH}/hazel-delta/zeta/service/log_level                        = INFO
+{PATH}/hazel-delta/zeta/service/debug                            = 0
 
-{PATH}/hazel-delta/zeta/service/s3                  = #includeConsulKey {PATH}/services/s3
-{PATH}/hazel-delta/zeta/service/s3_trusted_ca       = @s3_trusted_ca.pem
-{PATH}/hazel-delta/zeta/service/acme_trusted_ca      = @acme_trusted_ca.pem
-{PATH}/hazel-delta/zeta/service/s3_cluster          = acme
-{PATH}/hazel-delta/zeta/service/upload_to_s3        = 1
+{PATH}/hazel-delta/zeta/service/s3                               = #includeConsulKey {PATH}/services/s3
+{PATH}/hazel-delta/zeta/service/s3_trusted_ca                    = @s3_trusted_ca.pem
+{PATH}/hazel-delta/zeta/service/acme_trusted_ca                  = @acme_trusted_ca.pem
+{PATH}/hazel-delta/zeta/service/s3_cluster                       = acme
+{PATH}/hazel-delta/zeta/service/upload_to_s3                     = 1
 
-{PATH}/hazel-delta/zeta/service/extra_metric_labels = 0
-{PATH}/hazel-delta/zeta/service/metrics_batch_timeout = 0
+{PATH}/hazel-delta/zeta/service/extra_metric_labels              = 0
+{PATH}/hazel-delta/zeta/service/metrics_batch_timeout            = 0
 
-{PATH}/hazel-delta/zeta/service/otlp_endpoint       = alloy-otel-http.service.consul:80/v1/traces
-{PATH}/hazel-delta/zeta/service/otlp_export_enabled = 0
+{PATH}/hazel-delta/zeta/service/otlp_endpoint                    = alloy-otel-http.service.consul:80/v1/traces
+{PATH}/hazel-delta/zeta/service/otlp_export_enabled              = 0
 
-{PATH}/hazel-delta/zeta/service/xenial-juniper_logger             = 1
-{PATH}/hazel-delta/zeta/service/xenial-juniper_url                = http://acme.logs.service.acmenomad.consul/xenial-juniper/api/v1/push
+{PATH}/hazel-delta/zeta/service/xenial-juniper_logger            = 1
+{PATH}/hazel-delta/zeta/service/xenial-juniper_url               = http://acme.logs.service.acmenomad.consul/xenial-juniper/api/v1/push
 
-{PATH}/hazel-delta/zeta/service/context_broker_base_url = https://iot-a.city.example.org
-{PATH}/hazel-delta/zeta/service/download_url_prefix     = https://iot-a.city.example.org/iiif/2
+{PATH}/hazel-delta/zeta/service/context_broker_base_url          = https://iot-a.city.example.org
+{PATH}/hazel-delta/zeta/service/download_url_prefix              = https://iot-a.city.example.org/iiif/2
 
-{PATH}/hazel-delta/zeta/service/gunicorn_threads        = 2
-{PATH}/hazel-delta/zeta/service/gunicorn_workers        = 3
-{PATH}/hazel-delta/zeta/service/indigo-umbra_enabled       = 1
-{PATH}/hazel-delta/zeta/service/health_worker_port      = 8001
-{PATH}/hazel-delta/zeta/service/worker_roles/consumer/count = 1
-{PATH}/hazel-delta/zeta/service/worker_roles/consumer/port  = 8002
+{PATH}/hazel-delta/zeta/service/gunicorn_threads                 = 2
+{PATH}/hazel-delta/zeta/service/gunicorn_workers                 = 3
+{PATH}/hazel-delta/zeta/service/indigo-umbra_enabled             = 1
+{PATH}/hazel-delta/zeta/service/health_worker_port               = 8001
+{PATH}/hazel-delta/zeta/service/worker_roles/consumer/count      = 1
+{PATH}/hazel-delta/zeta/service/worker_roles/consumer/port       = 8002
 
-{PATH}/hazel-delta/zeta/service/mongodb                 = #includeConsulKey {PATH}/services/mongodb
-{PATH}/hazel-delta/zeta/service/multi_bucket            = 1
-{PATH}/hazel-delta/zeta/service/bucket_config           = @bucket_config.json
-{PATH}/hazel-delta/zeta/service/bucket_config_vault     = #vaultPath acme/iot/{ENV}/s3/bucket_config_v2
+{PATH}/hazel-delta/zeta/service/mongodb                          = #includeConsulKey {PATH}/services/mongodb
+{PATH}/hazel-delta/zeta/service/multi_bucket                     = 1
+{PATH}/hazel-delta/zeta/service/bucket_config                    = @bucket_config.json
+{PATH}/hazel-delta/zeta/service/bucket_config_vault              = #vaultPath acme/iot/{ENV}/s3/bucket_config_v2
 
-{PATH}/hazel-delta/zeta/service/camera_image_downloads  = 1
+{PATH}/hazel-delta/zeta/service/camera_image_downloads           = 1
 
-{PATH}/hazel-delta/zeta/service/gateway_queue_routing_key   = Subscription.OrbitPulseLogged.Regionunit.ORG-IOT
+{PATH}/hazel-delta/zeta/service/gateway_queue_routing_key        = Subscription.OrbitPulseLogged.Regionunit.ORG-IOT
 {PATH}/hazel-delta/zeta/service/gateway_device_queue_routing_key = Subscription.IotDevice.Regionunit.XX-ORG-IOT
 
-{PATH}/hazel-delta/zeta/service/notify_service_url          = https://flux.iot.acc.partner.example/gateways/flux/ngsi-ld/v1/notify
+{PATH}/hazel-delta/zeta/service/notify_service_url               = https://flux.iot.acc.partner.example/gateways/flux/ngsi-ld/v1/notify
 
-{PATH}/hazel-delta/zeta/service/ngsi_authentication_url     = https://flux.iot.acc.partner.example/gateways/flux/ngsi-ld/v1/token
-{PATH}/hazel-delta/zeta/service/ngsi_notify_target          = zeta-iot-uat
-{PATH}/hazel-delta/zeta/service/verify_ssl                  = 1
+{PATH}/hazel-delta/zeta/service/ngsi_authentication_url          = https://flux.iot.acc.partner.example/gateways/flux/ngsi-ld/v1/token
+{PATH}/hazel-delta/zeta/service/ngsi_notify_target               = zeta-iot-uat
+{PATH}/hazel-delta/zeta/service/verify_ssl                       = 1
 
-{PATH}/hazel-delta/zeta/service/request_headers             = {}
-{PATH}/hazel-delta/zeta/service/timescale_enabled           = 1
+{PATH}/hazel-delta/zeta/service/request_headers                  = {}
+{PATH}/hazel-delta/zeta/service/timescale_enabled                = 1

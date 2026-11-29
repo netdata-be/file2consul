@@ -8,9 +8,9 @@
 
 {PATH}/fallow-juniper_config/job_enabled          = true
 
-{PATH}/fallow-juniper_config/service_accounts = @fallow-juniper_service_accounts.json
-{PATH}/fallow-juniper_config/groups           = @fallow-juniper_groups.json
-{PATH}/fallow-juniper_config/client_scopes    = [ "portal" ]
+{PATH}/fallow-juniper_config/service_accounts     = @fallow-juniper_service_accounts.json
+{PATH}/fallow-juniper_config/groups               = @fallow-juniper_groups.json
+{PATH}/fallow-juniper_config/client_scopes        = [ "portal" ]
 
 {PATH}/fallow-juniper_config/smtp_server/from     = noreply@example.net
 {PATH}/fallow-juniper_config/smtp_server/host     = smtp.service.example.consul

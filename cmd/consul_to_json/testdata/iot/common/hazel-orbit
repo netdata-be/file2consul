@@ -1,2 +1,2 @@
-{PATH}/hazel-orbit/vault_path    = #vaultPath acme/iot/{ENV}/hazel-orbit
+{PATH}/hazel-orbit/vault_path  = #vaultPath acme/iot/{ENV}/hazel-orbit
 {PATH}/hazel-orbit/job_enabled = true

@@ -1,27 +1,27 @@
-{PATH}/umber-yarrow/job_enabled                                    = true
-{PATH}/umber-yarrow/group_count                                    = 1
+{PATH}/umber-yarrow/job_enabled                 = true
+{PATH}/umber-yarrow/group_count                 = 1
 
-{PATH}/umber-yarrow/vault_path                                     = #vaultPath acme/iot/{ENV}/umber-yarrow
+{PATH}/umber-yarrow/vault_path                  = #vaultPath acme/iot/{ENV}/umber-yarrow
 
-{PATH}/umber-yarrow/service/name                                   = umber-yarrow
+{PATH}/umber-yarrow/service/name                = umber-yarrow
 
-{PATH}/umber-yarrow/service/image/name                             = #includeConsulKey customers/acme/iot/acme-iot-umber-yarrow/{ENV}/image_name
-{PATH}/umber-yarrow/service/image/registry                         = #includeConsulKey customers/acme/iot/acme-iot-umber-yarrow/{ENV}/image_registry
-{PATH}/umber-yarrow/service/image/tag                              = #includeConsulKey customers/acme/iot/acme-iot-umber-yarrow/{ENV}/image_tag
+{PATH}/umber-yarrow/service/image/name          = #includeConsulKey customers/acme/iot/acme-iot-umber-yarrow/{ENV}/image_name
+{PATH}/umber-yarrow/service/image/registry      = #includeConsulKey customers/acme/iot/acme-iot-umber-yarrow/{ENV}/image_registry
+{PATH}/umber-yarrow/service/image/tag           = #includeConsulKey customers/acme/iot/acme-iot-umber-yarrow/{ENV}/image_tag
 
-{PATH}/umber-yarrow/service/routing/entrypoints                    = http-{ENV}
-{PATH}/umber-yarrow/service/routing/hostname                       = #includeConsulKey {PATH}/services/public_domain
-{PATH}/umber-yarrow/service/routing/path                           = /umber-yarrow/v1
+{PATH}/umber-yarrow/service/routing/entrypoints = http-{ENV}
+{PATH}/umber-yarrow/service/routing/hostname    = #includeConsulKey {PATH}/services/public_domain
+{PATH}/umber-yarrow/service/routing/path        = /umber-yarrow/v1
 
-{PATH}/umber-yarrow/service/resources/mem                          = 400
+{PATH}/umber-yarrow/service/resources/mem       = 400
 
-{PATH}/umber-yarrow/service/gunicorn/threads                       = 6
-{PATH}/umber-yarrow/service/gunicorn/workers                       = 3
+{PATH}/umber-yarrow/service/gunicorn/threads    = 6
+{PATH}/umber-yarrow/service/gunicorn/workers    = 3
 
-{PATH}/umber-yarrow/service/service_name                           = umber-yarrow-{ENV}
-{PATH}/umber-yarrow/service/mongodb                                = #includeConsulKey {PATH}/services/mongodb
-{PATH}/umber-yarrow/service/vault_role                             = #includeConsulKey {PATH}/services/vault_role
-{PATH}/umber-yarrow/service/vault_url                              = #includeConsulKey {PATH}/services/vault_url
-{PATH}/umber-yarrow/service/auth                                   = #includeConsulKey {PATH}/services/auth
+{PATH}/umber-yarrow/service/service_name        = umber-yarrow-{ENV}
+{PATH}/umber-yarrow/service/mongodb             = #includeConsulKey {PATH}/services/mongodb
+{PATH}/umber-yarrow/service/vault_role          = #includeConsulKey {PATH}/services/vault_role
+{PATH}/umber-yarrow/service/vault_url           = #includeConsulKey {PATH}/services/vault_url
+{PATH}/umber-yarrow/service/auth                = #includeConsulKey {PATH}/services/auth
 
-{PATH}/umber-yarrow/service/credentials                            = #vaultPath acme/iot/{ENV}/umber-yarrow/auth
+{PATH}/umber-yarrow/service/credentials         = #vaultPath acme/iot/{ENV}/umber-yarrow/auth

@@ -1,29 +1,29 @@
-{PATH}/kestrel-meadow/job_enabled                                    = true
-{PATH}/kestrel-meadow/group_count                                    = 4
-{PATH}/kestrel-meadow/service/resources/mem                          = 700
+{PATH}/kestrel-meadow/job_enabled                                       = true
+{PATH}/kestrel-meadow/group_count                                       = 4
+{PATH}/kestrel-meadow/service/resources/mem                             = 700
 
-{PATH}/kestrel-meadow/alerting/high_threshold/alert_after            = 60m
+{PATH}/kestrel-meadow/alerting/high_threshold/alert_after               = 60m
 
-{PATH}/kestrel-meadow/service/gunicorn/threads                       = 1
-{PATH}/kestrel-meadow/service/gunicorn/workers                       = 4
+{PATH}/kestrel-meadow/service/gunicorn/threads                          = 1
+{PATH}/kestrel-meadow/service/gunicorn/workers                          = 4
 
-{PATH}/kestrel-meadow/service/xenial-juniper/enabled                           = 0
-{PATH}/kestrel-meadow/service/xenial-juniper/url                               = http://acme.logs.service.acmenomad.consul/xenial-juniper/api/v1/push
+{PATH}/kestrel-meadow/service/xenial-juniper/enabled                    = 0
+{PATH}/kestrel-meadow/service/xenial-juniper/url                        = http://acme.logs.service.acmenomad.consul/xenial-juniper/api/v1/push
 
-{PATH}/kestrel-meadow/service/otlp_endpoint                          = localhost:4317
-{PATH}/kestrel-meadow/service/otlp_export_enabled                    = 0
+{PATH}/kestrel-meadow/service/otlp_endpoint                             = localhost:4317
+{PATH}/kestrel-meadow/service/otlp_export_enabled                       = 0
 
-{PATH}/kestrel-meadow/service/rabbit_prefetch_count/flux             = 2
-{PATH}/kestrel-meadow/service/rabbit_prefetch_count/tt               = 2
-{PATH}/kestrel-meadow/service/sentry_http_proxy                      = http://proxy-srv.corp.example.internal:8080
-{PATH}/kestrel-meadow/service/timescale_enabled                      = 0
-{PATH}/kestrel-meadow/service/postgres/hosts                         = #includeConsulKey {PATH}/services/postgres/hosts
-{PATH}/kestrel-meadow/service/postgres/vault_path                    = #vaultPath acme/iot/{ENV}/iot-kestrel-meadow/postgres
-{PATH}/kestrel-meadow/service/postgres/db_name                       = acme-iot-metrics-{ENV}
-{PATH}/kestrel-meadow/service/timescale_enabled                      = 1
-{PATH}/kestrel-meadow/service/mongo_enabled                          = 0
-{PATH}/kestrel-meadow/service/postgres/hosts                         = #includeConsulKey {PATH}/services/postgres/hosts
-{PATH}/kestrel-meadow/service/postgres/vault_path                    = #vaultPath acme/iot/{ENV}/iot-kestrel-meadow/postgres
-{PATH}/kestrel-meadow/service/postgres/db_name                       = acme-iot-metrics-{ENV}
-{PATH}/kestrel-meadow/service/metric_retention_policy_days           = 180
-{PATH}/kestrel-meadow/service/metric_retention_policy_days_md5_checksum    = 28d95786701da2b4d938527d96c37a76
+{PATH}/kestrel-meadow/service/rabbit_prefetch_count/flux                 = 2
+{PATH}/kestrel-meadow/service/rabbit_prefetch_count/tt                  = 2
+{PATH}/kestrel-meadow/service/sentry_http_proxy                         = http://proxy-srv.corp.example.internal:8080
+{PATH}/kestrel-meadow/service/timescale_enabled                         = 0
+{PATH}/kestrel-meadow/service/postgres/hosts                            = #includeConsulKey {PATH}/services/postgres/hosts
+{PATH}/kestrel-meadow/service/postgres/vault_path                       = #vaultPath acme/iot/{ENV}/iot-kestrel-meadow/postgres
+{PATH}/kestrel-meadow/service/postgres/db_name                          = acme-iot-metrics-{ENV}
+{PATH}/kestrel-meadow/service/timescale_enabled                         = 1
+{PATH}/kestrel-meadow/service/mongo_enabled                             = 0
+{PATH}/kestrel-meadow/service/postgres/hosts                            = #includeConsulKey {PATH}/services/postgres/hosts
+{PATH}/kestrel-meadow/service/postgres/vault_path                       = #vaultPath acme/iot/{ENV}/iot-kestrel-meadow/postgres
+{PATH}/kestrel-meadow/service/postgres/db_name                          = acme-iot-metrics-{ENV}
+{PATH}/kestrel-meadow/service/metric_retention_policy_days              = 180
+{PATH}/kestrel-meadow/service/metric_retention_policy_days_md5_checksum = 28d95786701da2b4d938527d96c37a76

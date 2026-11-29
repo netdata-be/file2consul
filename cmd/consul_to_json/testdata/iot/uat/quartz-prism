@@ -1,8 +1,8 @@
-{PATH}/quartz-prism/job_enabled            = false
+{PATH}/quartz-prism/job_enabled                  = false
 
-{PATH}/quartz-prism/service/image/registry = #includeConsulKey customers/acme/container-infra/config/{ENV}/container_registry_default/address
-{PATH}/quartz-prism/service/image/name     = jauderho/quartz-prism
-{PATH}/quartz-prism/service/image/tag      = 1.3.3
+{PATH}/quartz-prism/service/image/registry       = #includeConsulKey customers/acme/container-infra/config/{ENV}/container_registry_default/address
+{PATH}/quartz-prism/service/image/name           = jauderho/quartz-prism
+{PATH}/quartz-prism/service/image/tag            = 1.3.3
 
 {PATH}/quartz-prism/service/http_allowed_headers = ["X-Forwarded-For: 192.0.2.13"]
 {PATH}/quartz-prism/service/outputs_http         = ["http://${meta.secondary_ip}:8001"]

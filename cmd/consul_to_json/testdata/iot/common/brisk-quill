@@ -1,19 +1,19 @@
-{PATH}/brisk-quill/group_count                   = 1
-{PATH}/brisk-quill/job_enabled                   = false
+{PATH}/brisk-quill/group_count                  = 1
+{PATH}/brisk-quill/job_enabled                  = false
 
-{PATH}/brisk-quill/service/mem                   = 4096
+{PATH}/brisk-quill/service/mem                  = 4096
 
-{PATH}/brisk-quill/service/image/name            = #includeConsulKey customers/acme/iot/acme-iot-brisk-quill/{ENV}/image_name
-{PATH}/brisk-quill/service/image/registry        = #includeConsulKey customers/acme/iot/acme-iot-brisk-quill/{ENV}/image_registry
-{PATH}/brisk-quill/service/image/tag             = #includeConsulKey customers/acme/iot/acme-iot-brisk-quill/{ENV}/image_tag
+{PATH}/brisk-quill/service/image/name           = #includeConsulKey customers/acme/iot/acme-iot-brisk-quill/{ENV}/image_name
+{PATH}/brisk-quill/service/image/registry       = #includeConsulKey customers/acme/iot/acme-iot-brisk-quill/{ENV}/image_registry
+{PATH}/brisk-quill/service/image/tag            = #includeConsulKey customers/acme/iot/acme-iot-brisk-quill/{ENV}/image_tag
 
-{PATH}/brisk-quill/service/hostname              = #includeConsulKey {PATH}/brisk-quill/hostname
+{PATH}/brisk-quill/service/hostname             = #includeConsulKey {PATH}/brisk-quill/hostname
 
-{PATH}/brisk-quill/service/name                  = brisk-quill
+{PATH}/brisk-quill/service/name                 = brisk-quill
 
-{PATH}/brisk-quill/service/pbf_url               = https://download.geofabrik.de/europe/monaco-latest.osm.pbf
-{PATH}/brisk-quill/service/osm_filename          = monaco-latest.osm.pbf
-{PATH}/brisk-quill/service/replication_url       = https://download.geofabrik.de/europe/monaco-updates/
+{PATH}/brisk-quill/service/pbf_url              = https://download.geofabrik.de/europe/monaco-latest.osm.pbf
+{PATH}/brisk-quill/service/osm_filename         = monaco-latest.osm.pbf
+{PATH}/brisk-quill/service/replication_url      = https://download.geofabrik.de/europe/monaco-updates/
 
 {PATH}/brisk-quill/service/postgis/database     = brisk-quill
 {PATH}/brisk-quill/service/postgis/service_name = acme-iot-lunar-kiln-{ENV}-pgsql

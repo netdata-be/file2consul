@@ -1,48 +1,48 @@
-{PATH}/zephyr-kiln/job_enabled                                    = true
+{PATH}/zephyr-kiln/job_enabled                                            = true
 
-{PATH}/zephyr-kiln/vault_path                                     = #vaultPath acme/iot/{ENV}/zephyr-kiln
+{PATH}/zephyr-kiln/vault_path                                             = #vaultPath acme/iot/{ENV}/zephyr-kiln
 
-{PATH}/zephyr-kiln/service/image/name                             = #includeConsulKey customers/acme/iot/acme-iot-zephyr-kiln/{ENV}/image_name
-{PATH}/zephyr-kiln/service/image/registry                         = #includeConsulKey customers/acme/iot/acme-iot-zephyr-kiln/{ENV}/image_registry
-{PATH}/zephyr-kiln/service/image/tag                              = #includeConsulKey customers/acme/iot/acme-iot-zephyr-kiln/{ENV}/image_tag
+{PATH}/zephyr-kiln/service/image/name                                     = #includeConsulKey customers/acme/iot/acme-iot-zephyr-kiln/{ENV}/image_name
+{PATH}/zephyr-kiln/service/image/registry                                 = #includeConsulKey customers/acme/iot/acme-iot-zephyr-kiln/{ENV}/image_registry
+{PATH}/zephyr-kiln/service/image/tag                                      = #includeConsulKey customers/acme/iot/acme-iot-zephyr-kiln/{ENV}/image_tag
 
-{PATH}/zephyr-kiln/service/name                                   = zephyr-kiln
-{PATH}/zephyr-kiln/service/path                                   = /flux/archiver/v1
-{PATH}/zephyr-kiln/service/dusky-cinder                               = #includeConsulKey {PATH}/services/dusky-cinder
+{PATH}/zephyr-kiln/service/name                                           = zephyr-kiln
+{PATH}/zephyr-kiln/service/path                                           = /flux/archiver/v1
+{PATH}/zephyr-kiln/service/dusky-cinder                                   = #includeConsulKey {PATH}/services/dusky-cinder
 
-{PATH}/zephyr-kiln/group_count                                    = 5
+{PATH}/zephyr-kiln/group_count                                            = 5
 
-{PATH}/zephyr-kiln/service/resources/mem                          = 150
+{PATH}/zephyr-kiln/service/resources/mem                                  = 150
 
-{PATH}/zephyr-kiln/service/entrypoints                            = http-prod
-{PATH}/zephyr-kiln/service/hostname                               = iot.city.example.org
-{PATH}/zephyr-kiln/service/tls                                    = false
+{PATH}/zephyr-kiln/service/entrypoints                                    = http-prod
+{PATH}/zephyr-kiln/service/hostname                                       = iot.city.example.org
+{PATH}/zephyr-kiln/service/tls                                            = false
 
-{PATH}/zephyr-kiln/service/gunicorn_threads                       = 2
-{PATH}/zephyr-kiln/service/gunicorn_workers                       = 3
+{PATH}/zephyr-kiln/service/gunicorn_threads                               = 2
+{PATH}/zephyr-kiln/service/gunicorn_workers                               = 3
 
-{PATH}/zephyr-kiln/service/xenial-juniper/enabled                           = 1
-{PATH}/zephyr-kiln/service/xenial-juniper/url                               = http://acme.logs.service.acmenomad.consul/xenial-juniper/api/v1/push
+{PATH}/zephyr-kiln/service/xenial-juniper/enabled                         = 1
+{PATH}/zephyr-kiln/service/xenial-juniper/url                             = http://acme.logs.service.acmenomad.consul/xenial-juniper/api/v1/push
 
-{PATH}/zephyr-kiln/service/otlp_endpoint                          = localhost:4317
-{PATH}/zephyr-kiln/service/otlp_export_enabled                    = 0
+{PATH}/zephyr-kiln/service/otlp_endpoint                                  = localhost:4317
+{PATH}/zephyr-kiln/service/otlp_export_enabled                            = 0
 
-{PATH}/zephyr-kiln/service/service_name                           = archiver_prod
-{PATH}/zephyr-kiln/service/mongodb                                = #includeConsulKey {PATH}/services/mongodb
-{PATH}/zephyr-kiln/service/archiver/binding                       = Subscription.OrbitPulseLogged.Regionunit.#
-{PATH}/zephyr-kiln/service/archiver/flux_history_ttl              = 2592000
-{PATH}/zephyr-kiln/service/archiver/flux_history_ttl_md5_checksum = a0a06df4733f8139db66a31c393b960a
-{PATH}/zephyr-kiln/service/vault_role                             = #includeConsulKey {PATH}/services/vault_role
-{PATH}/zephyr-kiln/service/vault_url                              = #includeConsulKey {PATH}/services/vault_url
-{PATH}/zephyr-kiln/service/auth                                   = #includeConsulKey {PATH}/services/auth
+{PATH}/zephyr-kiln/service/service_name                                   = archiver_prod
+{PATH}/zephyr-kiln/service/mongodb                                        = #includeConsulKey {PATH}/services/mongodb
+{PATH}/zephyr-kiln/service/archiver/binding                               = Subscription.OrbitPulseLogged.Regionunit.#
+{PATH}/zephyr-kiln/service/archiver/flux_history_ttl                       = 2592000
+{PATH}/zephyr-kiln/service/archiver/flux_history_ttl_md5_checksum          = a0a06df4733f8139db66a31c393b960a
+{PATH}/zephyr-kiln/service/vault_role                                     = #includeConsulKey {PATH}/services/vault_role
+{PATH}/zephyr-kiln/service/vault_url                                      = #includeConsulKey {PATH}/services/vault_url
+{PATH}/zephyr-kiln/service/auth                                           = #includeConsulKey {PATH}/services/auth
 
-{PATH}/zephyr-kiln/service/sentry_http_proxy                      = http://proxy-srv.corp.example.internal:8080
-{PATH}/zephyr-kiln/service/mongo_enabled                          = 0
-{PATH}/zephyr-kiln/service/timescale_enabled      = 1
-{PATH}/zephyr-kiln/service/postgres/hosts         = #includeConsulKey {PATH}/services/postgres/hosts
-{PATH}/zephyr-kiln/service/postgres/vault_path    = #vaultPath acme/iot/{ENV}/zephyr-kiln/postgres
-{PATH}/zephyr-kiln/service/postgres/db_name       = acme-iot-flux-archive-{ENV}
-{PATH}/zephyr-kiln/service/flux_history_retention_policy_days     = 30
-{PATH}/zephyr-kiln/service/flux_history_retention_policy_days_md5_checksum    = 088434ccfed88d7484c553de9296a5b3
-{PATH}/zephyr-kiln/service/publish_images_copy = 0
-{PATH}/zephyr-kiln/service/images_copy_zones = ALL
+{PATH}/zephyr-kiln/service/sentry_http_proxy                              = http://proxy-srv.corp.example.internal:8080
+{PATH}/zephyr-kiln/service/mongo_enabled                                  = 0
+{PATH}/zephyr-kiln/service/timescale_enabled                              = 1
+{PATH}/zephyr-kiln/service/postgres/hosts                                 = #includeConsulKey {PATH}/services/postgres/hosts
+{PATH}/zephyr-kiln/service/postgres/vault_path                            = #vaultPath acme/iot/{ENV}/zephyr-kiln/postgres
+{PATH}/zephyr-kiln/service/postgres/db_name                               = acme-iot-flux-archive-{ENV}
+{PATH}/zephyr-kiln/service/flux_history_retention_policy_days              = 30
+{PATH}/zephyr-kiln/service/flux_history_retention_policy_days_md5_checksum = 088434ccfed88d7484c553de9296a5b3
+{PATH}/zephyr-kiln/service/publish_images_copy                            = 0
+{PATH}/zephyr-kiln/service/images_copy_zones                              = ALL

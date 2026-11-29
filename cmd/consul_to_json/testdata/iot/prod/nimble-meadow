@@ -1,65 +1,65 @@
-{PATH}/nimble-meadow/job_enabled                 = true
-{PATH}/nimble-meadow/vault_path                  = #vaultPath acme/iot/{ENV}/nimble-meadow
+{PATH}/nimble-meadow/job_enabled                               = true
+{PATH}/nimble-meadow/vault_path                                = #vaultPath acme/iot/{ENV}/nimble-meadow
 
-{PATH}/nimble-meadow/service/cpu                 = 200
+{PATH}/nimble-meadow/service/cpu                               = 200
 
-{PATH}/nimble-meadow/service/image/name          = #includeConsulKey customers/acme/iot/acme-iot-misty-zenith/{ENV}/image_name
-{PATH}/nimble-meadow/service/image/registry      = #includeConsulKey customers/acme/iot/acme-iot-misty-zenith/{ENV}/image_registry
-{PATH}/nimble-meadow/service/image/tag           = #includeConsulKey customers/acme/iot/acme-iot-misty-zenith/{ENV}/image_tag
+{PATH}/nimble-meadow/service/image/name                        = #includeConsulKey customers/acme/iot/acme-iot-misty-zenith/{ENV}/image_name
+{PATH}/nimble-meadow/service/image/registry                    = #includeConsulKey customers/acme/iot/acme-iot-misty-zenith/{ENV}/image_registry
+{PATH}/nimble-meadow/service/image/tag                         = #includeConsulKey customers/acme/iot/acme-iot-misty-zenith/{ENV}/image_tag
 
-{PATH}/nimble-meadow/service/credentials         = #vaultPath acme/iot/{ENV}/nimble-meadow/credentials
-{PATH}/nimble-meadow/service/name                = nimble-meadow
-{PATH}/nimble-meadow/service/path                = /gateways/flux/vendorh/v1
-{PATH}/nimble-meadow/service/tls                 = false
+{PATH}/nimble-meadow/service/credentials                       = #vaultPath acme/iot/{ENV}/nimble-meadow/credentials
+{PATH}/nimble-meadow/service/name                              = nimble-meadow
+{PATH}/nimble-meadow/service/path                              = /gateways/flux/vendorh/v1
+{PATH}/nimble-meadow/service/tls                               = false
 
-{PATH}/nimble-meadow/service/dusky-cinder            = #includeConsulKey {PATH}/services/dusky-cinder
-{PATH}/nimble-meadow/service/s3                  = #includeConsulKey {PATH}/services/s3
+{PATH}/nimble-meadow/service/dusky-cinder                      = #includeConsulKey {PATH}/services/dusky-cinder
+{PATH}/nimble-meadow/service/s3                                = #includeConsulKey {PATH}/services/s3
 
-{PATH}/nimble-meadow/service/debug               = 0
-{PATH}/nimble-meadow/service/log_level           = INFO
+{PATH}/nimble-meadow/service/debug                             = 0
+{PATH}/nimble-meadow/service/log_level                         = INFO
 
-{PATH}/nimble-meadow/service/hostname            = ip
+{PATH}/nimble-meadow/service/hostname                          = ip
 
-{PATH}/nimble-meadow/service/otlp_endpoint       = localhost
-{PATH}/nimble-meadow/service/otlp_export_enabled = 0
+{PATH}/nimble-meadow/service/otlp_endpoint                     = localhost
+{PATH}/nimble-meadow/service/otlp_export_enabled               = 0
 
-{PATH}/nimble-meadow/service/upload_to_s3            = 1
+{PATH}/nimble-meadow/service/upload_to_s3                      = 1
 
-{PATH}/nimble-meadow/group_count                     = 8
+{PATH}/nimble-meadow/group_count                               = 8
 
-{PATH}/nimble-meadow/service/mem                     = 3072
+{PATH}/nimble-meadow/service/mem                               = 3072
 
-{PATH}/nimble-meadow/service/entrypoints             = acme-iot-vendorh-prod
+{PATH}/nimble-meadow/service/entrypoints                       = acme-iot-vendorh-prod
 
-{PATH}/nimble-meadow/service/amqp_heartbeat          = 60
+{PATH}/nimble-meadow/service/amqp_heartbeat                    = 60
 
-{PATH}/nimble-meadow/service/context_broker_base_url = https://iot.city.example.org
-{PATH}/nimble-meadow/service/download_url_prefix     = https://iot.city.example.org/iiif/2
+{PATH}/nimble-meadow/service/context_broker_base_url           = https://iot.city.example.org
+{PATH}/nimble-meadow/service/download_url_prefix               = https://iot.city.example.org/iiif/2
 
-{PATH}/nimble-meadow/service/gunicorn_threads        = 1
-{PATH}/nimble-meadow/service/gunicorn_workers        = 6
+{PATH}/nimble-meadow/service/gunicorn_threads                  = 1
+{PATH}/nimble-meadow/service/gunicorn_workers                  = 6
 
 {PATH}/nimble-meadow/service/xenial-juniper_logger             = 1
 {PATH}/nimble-meadow/service/xenial-juniper_url                = http://acme.logs.service.acmenomad.consul/xenial-juniper/api/v1/push
 
-{PATH}/nimble-meadow/service/otlp_endpoint           = localhost:4317
-{PATH}/nimble-meadow/service/otlp_export_enabled     = 0
+{PATH}/nimble-meadow/service/otlp_endpoint                     = localhost:4317
+{PATH}/nimble-meadow/service/otlp_export_enabled               = 0
 
-{PATH}/nimble-meadow/service/s3_trusted_ca           = @s3_trusted_ca.pem
+{PATH}/nimble-meadow/service/s3_trusted_ca                     = @s3_trusted_ca.pem
 
-{PATH}/nimble-meadow/service/service_name            = vendorh_prod
-{PATH}/nimble-meadow/service/mongodb                 = #includeConsulKey {PATH}/services/mongodb
-{PATH}/nimble-meadow/service/slow_processing_threshold = 1
+{PATH}/nimble-meadow/service/service_name                      = vendorh_prod
+{PATH}/nimble-meadow/service/mongodb                           = #includeConsulKey {PATH}/services/mongodb
+{PATH}/nimble-meadow/service/slow_processing_threshold         = 1
 {PATH}/nimble-meadow/service/slow_processing_threshold_backlog = 30
-{PATH}/nimble-meadow/service/prefetch_count          = 20
-{PATH}/nimble-meadow/service/prefetch_count_backlog  = 40
+{PATH}/nimble-meadow/service/prefetch_count                    = 20
+{PATH}/nimble-meadow/service/prefetch_count_backlog            = 40
 
-{PATH}/nimble-meadow/service/metrics_batch_timeout   = 0
+{PATH}/nimble-meadow/service/metrics_batch_timeout             = 0
 
-{PATH}/nimble-meadow/service/sentry_http_proxy       = http://proxy-srv.corp.example.internal:8080
-{PATH}/nimble-meadow/service/timescale_enabled      = 1
-{PATH}/nimble-meadow/service/postgres/hosts         = #includeConsulKey {PATH}/services/postgres/hosts
-{PATH}/nimble-meadow/service/postgres/vault_path    = #vaultPath acme/iot/{ENV}/nimble-meadow/postgres
-{PATH}/nimble-meadow/service/postgres/db_name       = acme-iot-flux-cache-{ENV}
-{PATH}/nimble-meadow/service/bucket_config_vault    = #vaultPath acme/iot/{ENV}/s3/bucket_config_v2
-{PATH}/nimble-meadow/service/image_download_default_port = 80
+{PATH}/nimble-meadow/service/sentry_http_proxy                 = http://proxy-srv.corp.example.internal:8080
+{PATH}/nimble-meadow/service/timescale_enabled                 = 1
+{PATH}/nimble-meadow/service/postgres/hosts                    = #includeConsulKey {PATH}/services/postgres/hosts
+{PATH}/nimble-meadow/service/postgres/vault_path               = #vaultPath acme/iot/{ENV}/nimble-meadow/postgres
+{PATH}/nimble-meadow/service/postgres/db_name                  = acme-iot-flux-cache-{ENV}
+{PATH}/nimble-meadow/service/bucket_config_vault               = #vaultPath acme/iot/{ENV}/s3/bucket_config_v2
+{PATH}/nimble-meadow/service/image_download_default_port       = 80

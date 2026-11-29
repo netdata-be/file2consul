@@ -1,12 +1,12 @@
-{PATH}/misty-cinder/job_enabled                 = false
-{PATH}/misty-cinder/group_count                 = 3
-{PATH}/misty-cinder/service/name                = misty-cinder
+{PATH}/misty-cinder/job_enabled            = false
+{PATH}/misty-cinder/group_count            = 3
+{PATH}/misty-cinder/service/name           = misty-cinder
 
 {PATH}/misty-cinder/service/image/registry = #includeConsulKey customers/acme/iot/acme-iot-opal-lantern/{ENV}/image_registry
 {PATH}/misty-cinder/service/image/name     = #includeConsulKey customers/acme/iot/acme-iot-opal-lantern/{ENV}/image_name
 {PATH}/misty-cinder/service/image/tag      = #includeConsulKey customers/acme/iot/acme-iot-opal-lantern/{ENV}/image_tag
 
-{PATH}/misty-cinder/service/cpu                 = 200
-{PATH}/misty-cinder/service/mem                 = 800
+{PATH}/misty-cinder/service/cpu            = 200
+{PATH}/misty-cinder/service/mem            = 800
 
-{PATH}/misty-cinder/service/mongodb             = #includeConsulKey {PATH}/services/mongodb
+{PATH}/misty-cinder/service/mongodb        = #includeConsulKey {PATH}/services/mongodb

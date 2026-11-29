@@ -1,21 +1,21 @@
-{PATH}/brisk-summit/job_enabled                 = true
-{PATH}/brisk-summit/service/hostname            = iot-a.city.example.org
-{PATH}/brisk-summit/vault_path                  = #vaultPath acme/iot/{ENV}/brisk-summit
-{PATH}/brisk-summit/group_count                 = 1
+{PATH}/brisk-summit/job_enabled            = true
+{PATH}/brisk-summit/service/hostname       = iot-a.city.example.org
+{PATH}/brisk-summit/vault_path             = #vaultPath acme/iot/{ENV}/brisk-summit
+{PATH}/brisk-summit/group_count            = 1
 
-{PATH}/brisk-summit/service/mem                 = 400
-{PATH}/brisk-summit/service/cpu                 = 200
+{PATH}/brisk-summit/service/mem            = 400
+{PATH}/brisk-summit/service/cpu            = 200
 
-{PATH}/brisk-summit/service/image/name          = #includeConsulKey customers/acme/iot/acme-iot-brisk-summit/{ENV}/image_name
-{PATH}/brisk-summit/service/image/registry      = #includeConsulKey customers/acme/iot/acme-iot-brisk-summit/{ENV}/image_registry
-{PATH}/brisk-summit/service/image/tag           = #includeConsulKey customers/acme/iot/acme-iot-brisk-summit/{ENV}/image_tag
+{PATH}/brisk-summit/service/image/name     = #includeConsulKey customers/acme/iot/acme-iot-brisk-summit/{ENV}/image_name
+{PATH}/brisk-summit/service/image/registry = #includeConsulKey customers/acme/iot/acme-iot-brisk-summit/{ENV}/image_registry
+{PATH}/brisk-summit/service/image/tag      = #includeConsulKey customers/acme/iot/acme-iot-brisk-summit/{ENV}/image_tag
 
-{PATH}/brisk-summit/service/credentials         = #vaultPath acme/iot/{ENV}/brisk-summit/credentials
-{PATH}/brisk-summit/service/name                = brisk-summit
-{PATH}/brisk-summit/service/path                = /gateways/tt/vendore/v1
-{PATH}/brisk-summit/service/tls                 = false
+{PATH}/brisk-summit/service/credentials    = #vaultPath acme/iot/{ENV}/brisk-summit/credentials
+{PATH}/brisk-summit/service/name           = brisk-summit
+{PATH}/brisk-summit/service/path           = /gateways/tt/vendore/v1
+{PATH}/brisk-summit/service/tls            = false
 
-{PATH}/brisk-summit/service/dusky-cinder            = #includeConsulKey {PATH}/services/dusky-cinder
+{PATH}/brisk-summit/service/dusky-cinder   = #includeConsulKey {PATH}/services/dusky-cinder
 
-{PATH}/brisk-summit/service/hostname            = *
-{PATH}/brisk-summit/service/entrypoints         = acme-iot-vendore-uat
+{PATH}/brisk-summit/service/hostname       = *
+{PATH}/brisk-summit/service/entrypoints    = acme-iot-vendore-uat
