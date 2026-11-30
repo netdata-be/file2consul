@@ -6,6 +6,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/netdata-be/file2consul/internal/consul"
 	"github.com/netdata-be/file2consul/pkg/consulvalue"
 )
 
@@ -71,22 +72,6 @@ func TestKeyAndFolderError(t *testing.T) {
 	}
 }
 
-func TestConsulUIURL(t *testing.T) {
-	for _, c := range []struct {
-		key    string
-		folder bool
-		want   string
-	}{
-		{"app/db/vault_path", false, "https://c:8501/ui/dc1/kv/app/db/vault_path/edit"},
-		{"/app/db/vault_path/", true, "https://c:8501/ui/dc1/kv/app/db/vault_path/"},
-		{"app/a b/c#d", false, "https://c:8501/ui/dc1/kv/app/a%20b/c%23d/edit"},
-	} {
-		if got := ConsulUIURL("https://c:8501/", "dc1", c.key, c.folder); got != c.want {
-			t.Errorf("ConsulUIURL(%q, %v) = %q, want %q", c.key, c.folder, got, c.want)
-		}
-	}
-}
-
 // A key below an #includeConsulKey overrides the included value, also
 // when that value is a map (e.g. a resolved #vaultPath).
 func TestIncludeOverrideOfMap(t *testing.T) {
@@ -127,7 +112,7 @@ func TestMissingIncludeMessage(t *testing.T) {
 	}
 	log := &recLog{}
 	b := &Builder{Store: store, Log: log, KeyURL: func(k string, folder bool) string {
-		return ConsulUIURL("https://ui", "dc1", k, folder)
+		return consul.UIURL("https://ui", "dc1", k, folder)
 	}}
 	if _, _, err := b.Build("cfg/test"); err != nil {
 		t.Fatal(err)

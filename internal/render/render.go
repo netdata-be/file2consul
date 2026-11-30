@@ -9,7 +9,6 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
-	"net/url"
 	"strings"
 
 	"github.com/netdata-be/file2consul/pkg/consulvalue"
@@ -230,21 +229,6 @@ Fix: keep only one of the two, both in Consul and in the configuration that file
   - or remove the keys below:  consul kv delete -recurse %s/
 If the configuration no longer has one of them, run file2consul with -prune to remove the leftover keys.`, key, key)
 	return errorf("%s", sb.String())
-}
-
-// ConsulUIURL returns the link to key in the Consul UI at base (e.g.
-// https://consul.example.com:8501) for datacenter dc: the edit page of the
-// key, or with folder the folder below it.
-func ConsulUIURL(base, dc, key string, folder bool) string {
-	segs := strings.Split(NormalizePath(key), "/")
-	for i, s := range segs {
-		segs[i] = url.PathEscape(s)
-	}
-	u := strings.TrimRight(base, "/") + "/ui/" + url.PathEscape(dc) + "/kv/" + strings.Join(segs, "/") + "/"
-	if !folder {
-		u += "edit"
-	}
-	return u
 }
 
 // describeValue shows a directive as is and any other value as its type.
