@@ -40,7 +40,7 @@ func TestRealWorldIOTConfig(t *testing.T) {
 			}
 			var buf bytes.Buffer
 			log := slog.New(slog.NewTextHandler(&buf, &slog.HandlerOptions{Level: slog.LevelDebug}))
-			if !checkKeyFolder(newRefState(desired, nil, nil, nil, prefix+"/", nil), nil, true, log) {
+			if !checkKeyFolder(newRefState(desired, nil, nil, nil, prefix+"/", nil), nil, true, nil, log) {
 				t.Fatalf("key/folder check failed:\n%s", buf.String())
 			}
 			if n := strings.Count(buf.String(), "keys below are added to its map"); n < 3 {

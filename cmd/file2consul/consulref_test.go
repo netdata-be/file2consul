@@ -151,7 +151,9 @@ func TestConsulRefsPrefetch(t *testing.T) {
 	if checkConsulRefs(desired, map[string]consul.Entry{}, nil, nil, "app/", consul.NewClient(srv.URL, ""), nil, &options{}, log) {
 		t.Fatal("missing target must fail the check")
 	}
-	if !strings.Contains(buf.String(), `msg="Consul reference does not exist" key=app/e`) || gets.Load() != 0 {
+	// One extra read (only on this error) finds the nearest folder.
+	if !strings.Contains(buf.String(), `msg="Consul reference does not exist" key=app/e`) ||
+		!strings.Contains(buf.String(), `nearest_folder=shared/ folder_has="folder/, svc-a/, svc-b/"`) || gets.Load() > 1 {
 		t.Fatalf("GETs=%d log=%s", gets.Load(), buf.String())
 	}
 }

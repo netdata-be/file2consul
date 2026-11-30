@@ -77,7 +77,7 @@ func TestCheckKeyFolder(t *testing.T) {
 	for _, c := range cases {
 		var buf bytes.Buffer
 		log := slog.New(slog.NewTextHandler(&buf, nil))
-		got := checkKeyFolder(newRefState(c.desired, c.current, nil, c.plan, "app/", client), nil, false, log)
+		got := checkKeyFolder(newRefState(c.desired, c.current, nil, c.plan, "app/", client), nil, false, nil, log)
 		if got != c.ok {
 			t.Errorf("%s: ok = %v, want %v (log: %s)", c.name, got, c.ok, buf.String())
 		}
