@@ -83,3 +83,26 @@ func TestConsulUIURL(t *testing.T) {
 		}
 	}
 }
+
+// A key below an #includeConsulKey overrides the included value, also
+// when that value is a map (e.g. a resolved #vaultPath).
+func TestIncludeOverrideOfMap(t *testing.T) {
+	store := mapStore{
+		"shared/db/hosts":       "db1",
+		"shared/db/vault_path":  `{"mount_point": "kv", "secret": "old"}`,
+		"app/db":                "#includeConsulKey shared/db",
+		"app/db/vault_path":     `{"mount_point": "kv", "secret": "new"}`,
+		"app/db/extra/settings": "1",
+	}
+	v, _, err := (&Builder{Store: store, Log: nopLog{}}).Build("app")
+	if err != nil {
+		t.Fatal(err)
+	}
+	db := v.(map[string]any)["db"].(map[string]any)
+	if got := db["vault_path"].(map[string]any)["secret"]; got != "new" {
+		t.Errorf("vault_path.secret = %v, want new", got)
+	}
+	if db["hosts"] != "db1" || db["extra"].(map[string]any)["settings"] == nil {
+		t.Errorf("included or extended values missing: %v", db)
+	}
+}

@@ -148,9 +148,10 @@ func (b *Builder) Build(path string) (value any, found bool, err error) {
 		if err != nil {
 			return nil, false, err
 		}
-		if _, isMap := work[last].(map[string]any); isMap {
-			return nil, false, b.conflictError(pairs, kv.Key)
-		}
+		// work[last] can already be set (even to a map) only by an
+		// #includeConsulKey above this key: keys are sorted, so a key comes
+		// before the keys below it. A key below an include overrides the
+		// value from the include, as in the Python version.
 		b.Log.Debugf("%s - Parsed as: %s", rel, TypeName(v))
 		work[last] = v
 
