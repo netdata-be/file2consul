@@ -1,9 +1,12 @@
 package render
 
 import (
+	"fmt"
 	"sort"
 	"strings"
 	"testing"
+
+	"github.com/netdata-be/file2consul/pkg/consulvalue"
 )
 
 type mapStore map[string]string
@@ -104,5 +107,66 @@ func TestIncludeOverrideOfMap(t *testing.T) {
 	}
 	if db["hosts"] != "db1" || db["extra"].(map[string]any)["settings"] == nil {
 		t.Errorf("included or extended values missing: %v", db)
+	}
+}
+
+type recLog struct{ errors []string }
+
+func (*recLog) Debugf(string, ...any) {}
+func (*recLog) Infof(string, ...any)  {}
+func (*recLog) Warnf(string, ...any)  {}
+func (l *recLog) Errorf(f string, a ...any) {
+	l.errors = append(l.errors, fmt.Sprintf(f, a...))
+}
+
+func TestMissingIncludeMessage(t *testing.T) {
+	store := mapStore{
+		"cfg/test/archiver/service/image/tag":   "#includeConsulKey proj/archiver/test/image_tag",
+		"proj/incoming-archiver/test/image_tag": "1.2.3",
+		"proj/config/x":                         "1",
+	}
+	log := &recLog{}
+	b := &Builder{Store: store, Log: log, KeyURL: func(k string, folder bool) string {
+		return ConsulUIURL("https://ui", "dc1", k, folder)
+	}}
+	if _, _, err := b.Build("cfg/test"); err != nil {
+		t.Fatal(err)
+	}
+	if !b.Warnings || len(b.Problems) != 1 || len(log.errors) != 1 {
+		t.Fatalf("expected one problem, got %v / %v", b.Problems, log.errors)
+	}
+	msg := log.errors[0]
+	for _, want := range []string{
+		"Consul key cfg/test/archiver/service/image/tag includes a key that does not exist in Consul:",
+		"  cfg/test/archiver/service/image/tag = #includeConsulKey proj/archiver/test/image_tag\n",
+		"  proj/ exists, but has no archiver; it has:\n    config/\n    incoming-archiver/\n",
+		"the key with the include:  https://ui/ui/dc1/kv/cfg/test/archiver/service/image/tag/edit",
+		"the folder that exists:    https://ui/ui/dc1/kv/proj/\n",
+		"Fix: create proj/archiver/test/image_tag",
+	} {
+		if !strings.Contains(msg, want) {
+			t.Errorf("message lacks %q:\n%s", want, msg)
+		}
+	}
+	if b.Problems[0] != "cfg/test/archiver/service/image/tag: includes missing key proj/archiver/test/image_tag" {
+		t.Errorf("summary = %q", b.Problems[0])
+	}
+}
+
+type missingVault struct{}
+
+func (missingVault) Check(consulvalue.Directive) (map[string]any, error) {
+	return nil, &VaultError{Missing: true, Detail: "secret does not exist"}
+}
+
+func TestVaultProblemMessage(t *testing.T) {
+	log := &recLog{}
+	b := &Builder{Store: mapStore{"app/db/pw": "#vaultSecret kv/app/db"}, Vault: missingVault{}, Log: log}
+	if _, _, err := b.Build("app"); err != nil {
+		t.Fatal(err)
+	}
+	if len(log.errors) != 1 || !strings.Contains(log.errors[0], "Consul key app/db/pw refers to a Vault path that does not exist:\n  app/db/pw = #vaultSecret kv/app/db\n  Vault: secret does not exist\n") ||
+		!strings.Contains(log.errors[0], "Fix: create the secret in Vault") {
+		t.Errorf("unexpected message: %v", log.errors)
 	}
 }

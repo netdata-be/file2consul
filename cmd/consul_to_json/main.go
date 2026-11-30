@@ -5,6 +5,7 @@
 package main
 
 import (
+	"cmp"
 	"encoding/json"
 	"errors"
 	"flag"
@@ -364,7 +365,10 @@ func run(cfg *config, log *logger) (int, error) {
 
 	vaultToken, ok := os.LookupEnv("VAULT_TOKEN")
 	if !ok {
-		return 2, fatalf("No vault token has been set. This can be because the JWT authentication does not work")
+		return 2, fatalf(`VAULT_TOKEN is not set.
+consul_to_json needs a Vault token to check the #vaultPath / #vaultSecret references and to add it to the output.
+In GitLab CI the token comes from the Vault JWT login (consul_to_json vault-login, also called get_vault_token):
+check that this step ran without errors and that the job has id_tokens with VAULT_ID_TOKEN.`)
 	}
 	log.Infof("VAULT_TOKEN env var is set, so using this as a token")
 	vault, err := newVaultClient(cfg.vault, vaultToken, log)
@@ -374,10 +378,12 @@ func run(cfg *config, log *logger) (int, error) {
 
 	env := os.Getenv("CI_ENVIRONMENT_NAME")
 	if cfg.addVaultToken && env == "" {
-		return 2, fatalf("CI_ENVIRONMENT_NAME is not set")
+		return 2, fatalf(`CI_ENVIRONMENT_NAME is not set.
+consul_to_json writes it to the output as "env", next to the Vault token (vault.token).
+Fix: give the GitLab job an environment (environment: name), or pass --remove-vault-token to leave both out.`)
 	}
 	if !cfg.basepathSet {
-		log.Warnf("No --basepath given, reading the full Consul KV store")
+		log.Warnf("No --basepath given: reading the full Consul KV store. Pass --basepath to read only the configuration of this project")
 	}
 
 	// Get the Consul token before reading Consul, so the reads use it too.
@@ -385,7 +391,7 @@ func run(cfg *config, log *logger) (int, error) {
 	if cfg.consulTokenVP != "" {
 		tok, err := vault.consulCreds(cfg.consulTokenVP)
 		if err != nil {
-			log.Warnf("Could not read a Consul token from Vault %s at %s: %v", cfg.vault.url(), cfg.consulTokenVP, err)
+			log.Warnf("Could not read a Consul token from Vault %s at %s, reading Consul with CONSUL_HTTP_TOKEN instead: %v", cfg.vault.url(), cfg.consulTokenVP, err)
 		} else {
 			log.Infof("Consul token found in Vault (%s), using it", cfg.consulTokenVP)
 			previous := cc.c.Token
@@ -411,17 +417,21 @@ func run(cfg *config, log *logger) (int, error) {
 		if errors.As(err, &fe) {
 			return 2, err
 		}
-		return 2, fatalf("Failed fetching the full path %s from consul: %v", cfg.basepath, err)
+		return 2, fatalf(`Could not read %s from Consul %s:
+  %v
+Check that Consul is reachable (CONSUL_HTTP_ADDR, --consul-host) and that the Consul token may read this path.`, cmp.Or(cfg.basepath, "the KV store"), cfg.consul.url(), err)
 	}
 	if !found {
-		log.Criticalf("Received empty response from consul ! Does the path exist in consul?")
-		return 2, fatalf("Check if the basepath exists: %s", cfg.basepath)
+		return 2, fatalf(`Consul %s has nothing at --basepath %s.
+Check the path (no typo, right environment), and that the Consul token may read it:
+Consul answers "not found" for keys the token is not allowed to read.`, cfg.consul.url(), cfg.basepath)
 	}
 	log.Debugf("Consul reads: %d", store.reads)
 
 	output, ok := built.(map[string]any)
 	if !ok {
-		return 2, fatalf("Basepath %s is a single key, not a directory; can't build an object from it", cfg.basepath)
+		return 2, fatalf(`--basepath %s is a single key, not a folder: consul_to_json builds an object from the keys below a folder.
+Fix: pass the folder above it as --basepath.`, cfg.basepath)
 	}
 
 	if err := checkOverrides(cfg.overrides, log); err != nil {
@@ -476,8 +486,7 @@ func run(cfg *config, log *logger) (int, error) {
 			log.Debugf("Adding vault token to vault list")
 			v["token"] = vaultToken
 		default:
-			log.Warnf("Key 'vault' is not a dict so can't add the vault.token to the output")
-			log.Warnf("The value of the key 'vault' is : %v and is of type: %s", v, typeName(v))
+			log.Warnf("Cannot add the Vault token to the output: %s/vault is %s, not a folder. Make vault a folder (keys below it) so vault.token can be added", cfg.basepath, typeName(v))
 		}
 		output["env"] = env
 	}
@@ -541,7 +550,7 @@ func run(cfg *config, log *logger) (int, error) {
 	if cfg.envFile != "" {
 		exports := map[string]string{}
 		if vaultAddrErr != nil {
-			log.Warnf("VAULT_ADDR not exported: %v", vaultAddrErr)
+			log.Warnf("VAULT_ADDR is not written to %s: %v. Set vault/schema, vault/address and vault/port below --basepath in Consul", cfg.envFile, vaultAddrErr)
 		} else {
 			exports["VAULT_ADDR"] = dataVaultAddr
 		}
@@ -554,7 +563,13 @@ func run(cfg *config, log *logger) (int, error) {
 	}
 
 	if b.Warnings {
-		log.Errorf("There where warnings (see log out) thus failing !")
+		var sb strings.Builder
+		fmt.Fprintf(&sb, "Finished with %d problem(s): the output is written, but consul_to_json exits with 1.\n", len(b.Problems))
+		for _, p := range b.Problems {
+			fmt.Fprintf(&sb, "  - %s\n", p)
+		}
+		sb.WriteString("See the ERROR lines above for the details and how to fix each one.")
+		log.Errorf("%s", sb.String())
 		return 1, nil
 	}
 	return 0, nil
@@ -585,13 +600,13 @@ func checkOverrides(overrides map[string]*override, log *logger) error {
 func vaultAddrFromOutput(output map[string]any) (string, error) {
 	v, ok := output["vault"].(map[string]any)
 	if !ok {
-		return "", fmt.Errorf("no 'vault' map in the consul data")
+		return "", fmt.Errorf("there is no vault folder in Consul")
 	}
 	var parts []string
 	for _, k := range []string{"schema", "address", "port"} {
 		val, ok := v[k]
 		if !ok || val == nil {
-			return "", fmt.Errorf("vault.%s missing in the consul data", k)
+			return "", fmt.Errorf("vault/%s is missing in Consul", k)
 		}
 		parts = append(parts, fmt.Sprint(val))
 	}
