@@ -95,7 +95,7 @@ Errors are reported for every key. The value becomes `[Err. …]` and the run ex
 | `--set KEY=VALUE` / `--set-if-present KEY=VALUE` | Replace the value of Consul key KEY by the literal string VALUE wherever it ends up (also through includes). `--set` exits 3 when KEY is not used. |
 | `--consul-token-from-vault PATH` | Read a Consul token from Vault (e.g. `consul/creds/tfstates`) before reading Consul. If that token is denied (403), the previous token is used. |
 | `--consul-datacenter DC` | Consul datacenter to read from. It is also used in the Consul UI links in error messages. Default: the datacenter of the Consul agent (`/v1/agent/self`, else the nearest one from `/v1/catalog/datacenters`), looked up only when a link is needed |
-| `--consul-ui-url URL` | Base URL of the Consul UI for those links. Default: the Consul URL |
+| `--consul-ui-url URL` | Base URL of the Consul UI for those links. Default: the Consul URL; a `<name>.service.consul` host gets the datacenter, so `https://consul.service.consul:8501` in `dc1` becomes `https://consul.service.dc1.consul:8501` |
 | `--env-file FILE` | Write `export VAULT_ADDR=…` (from `vault.schema/address/port` in the output) and `export CONSUL_HTTP_TOKEN=…` (if read from Vault) |
 | `consul_to_json consul-token [--path P] [--env-file F]` | Only get the Consul token from Vault |
 | `get_vault_token` / `consul_to_json vault-login [-r ROLE] [-t JWT]` | Exchange a GitLab JWT (`VAULT_ID_TOKEN`, `CI_JOB_JWT_V2`, `CI_JOB_JWT`) for a Vault token |

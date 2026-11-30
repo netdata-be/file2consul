@@ -5,7 +5,6 @@
 package main
 
 import (
-	"cmp"
 	"encoding/json"
 	"errors"
 	"flag"
@@ -58,7 +57,9 @@ Generate json (or yaml) output based on consul path
                                    (Terraform does not load it); "off" disables it.
       --consul-datacenter=DC       Consul datacenter to read from; also used in Consul UI links in error
                                    messages. Default: the datacenter of the Consul agent
-      --consul-ui-url=URL          Base URL of the Consul UI for links in error messages. Default: the Consul URL
+      --consul-ui-url=URL          Base URL of the Consul UI for links in error messages. Default: the Consul URL,
+                                   with the datacenter added to a <name>.service.consul host
+                                   (https://consul.service.consul:8501 -> https://consul.service.DC.consul:8501)
       --env-file=FILE              Write shell exports for VAULT_ADDR (from vault.schema/address/port
                                    in the output) and CONSUL_HTTP_TOKEN (if read from Vault)
 
@@ -396,7 +397,7 @@ func run(cfg *config, log *logger) (int, error) {
 
 	store := newKVStore(cc, log)
 	b := newBuilder(store, vault, log, cfg.overrides)
-	b.KeyURL = consulUILinks(cc, cmp.Or(cfg.consulUI, cfg.consul.url()), log)
+	b.KeyURL = consulUILinks(cc, cfg.consulUI, cfg.consul.url(), log)
 
 	// Prefetching is only an optimisation: if it fails (e.g. ACL denies a
 	// guessed include target), build() reads lazily and reports real errors.
