@@ -1,9 +1,9 @@
 package main
 
 import (
-	"fmt"
 	"time"
 
+	"github.com/netdata-be/file2consul/internal/render"
 	"github.com/netdata-be/file2consul/pkg/consulvalue"
 	"github.com/netdata-be/file2consul/pkg/vault"
 )
@@ -77,9 +77,9 @@ func (v *vaultClient) Check(d consulvalue.Directive) (map[string]any, error) {
 	case vault.Exists:
 		v.log.Debugf("Vault reference exists: %s (%s)", key, r.Detail)
 	case vault.Missing:
-		return nil, fmt.Errorf("Vault reference does not exist: %s (%s)", key, r.Detail)
+		return nil, &render.VaultError{Missing: true, Detail: r.Detail}
 	default:
-		return nil, fmt.Errorf("Vault reference could not be checked: %s (%s)", key, r.Detail)
+		return nil, &render.VaultError{Detail: r.Detail}
 	}
 	return map[string]any{"mount_point": r.Mount, "secret": r.Secret, "path": d.Path}, nil
 }
