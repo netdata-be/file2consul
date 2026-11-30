@@ -39,6 +39,7 @@ Generate json (or yaml) output based on consul path
   -b, --basepath=CONSUL_PATH       Take this consul path and traverse it recursively      Default=''
   -h, --help                       Shows this message and immediately abort execution
   -d, --debug                      Enable debug logging
+      --no-color                   No colours in the log. Default: colours in a terminal and in GitLab CI
   -o, --output-format              choose what the output needs to be json or yaml        Default='json'
       --defaults=YAMLFILE          Use this yaml as a default file and deep merge the consul data into it
       --remove-vault-token         Do not add the vault token to the output json
@@ -78,6 +79,7 @@ Generate json (or yaml) output based on consul path
   VAULT_TOKEN                      Required - will be used to interact with vault
   CI_ENVIRONMENT_NAME              Required - Indicates the environment used (unless --remove-vault-token)
   DEBUG                            Optional - Enable debug logging, redundant with -d flag
+  NO_COLOR                         Optional - No colours in the log, like --no-color
 
  The output json also contains per data level a _consul_path data map
  This is the actual full resolved consul path of the data.
@@ -199,6 +201,7 @@ type config struct {
 	defaultsFile  string
 	addVaultToken bool
 	debug         bool
+	noColor       bool
 	consul, vault endpoint
 	overrides     map[string]*override
 	consulTokenVP string
@@ -245,6 +248,8 @@ func parseArgs(args []string) (*config, error) {
 	str(&cfg.yamlFile, "yaml-file")
 	fs.BoolVar(&cfg.debug, "d", false, "")
 	fs.BoolVar(&cfg.debug, "debug", false, "")
+	fs.BoolVar(&cfg.noColor, "no-color", false, "")
+	fs.BoolVar(&cfg.noColor, "nocolor", false, "")
 	removeToken := fs.Bool("remove-vault-token", false, "")
 	var sets, setsIfPresent listFlag
 	fs.Var(&sets, "set", "")
@@ -328,7 +333,7 @@ func main() {
 		fmt.Fprintf(os.Stderr, "Invalid parameters. %v\nUse --help to get usage help\n", err)
 		os.Exit(2)
 	}
-	log := &logger{debug: cfg.debug}
+	log := newLogger(cfg.debug, cfg.noColor)
 	code, err := run(cfg, log)
 	os.Exit(exitCode(log, code, err))
 }
