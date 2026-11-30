@@ -8,6 +8,7 @@ package render
 import (
 	"encoding/json"
 	"fmt"
+	"net/url"
 	"strings"
 
 	"github.com/netdata-be/file2consul/pkg/consulvalue"
@@ -67,6 +68,10 @@ type Builder struct {
 	Log       Logger
 	Overrides map[string]*Override // consul key -> literal value
 	Warnings  bool
+	// KeyURL returns a link to a key (folder false) or to the folder
+	// below a key (folder true) in the Consul UI, used in error messages.
+	// Nil or an empty result means no links.
+	KeyURL func(key string, folder bool) string
 
 	stack []string // include chain, for cycle detection
 }
@@ -114,7 +119,7 @@ func (b *Builder) Build(path string) (value any, found bool, err error) {
 		if rel == "" || strings.HasSuffix(rel, "/") {
 			// Folder marker (e.g. created via the Consul UI) or the base key itself.
 			if kv.Value != nil && rel == "" {
-				return nil, false, errorf("Consul key %q is both a key and a directory", kv.Key)
+				return nil, false, b.conflictError(pairs, kv.Key)
 			}
 			continue
 		}
@@ -125,7 +130,7 @@ func (b *Builder) Build(path string) (value any, found bool, err error) {
 		}
 
 		work := result
-		for _, part := range parts[:len(parts)-1] {
+		for i, part := range parts[:len(parts)-1] {
 			switch existing := work[part].(type) {
 			case nil:
 				m := map[string]any{}
@@ -134,7 +139,7 @@ func (b *Builder) Build(path string) (value any, found bool, err error) {
 			case map[string]any:
 				work = existing
 			default:
-				return nil, false, conflictError(path, parts)
+				return nil, false, b.conflictError(pairs, joinKey(path, parts[:i+1]))
 			}
 		}
 		last := parts[len(parts)-1]
@@ -143,9 +148,10 @@ func (b *Builder) Build(path string) (value any, found bool, err error) {
 		if err != nil {
 			return nil, false, err
 		}
-		if _, isMap := work[last].(map[string]any); isMap {
-			return nil, false, conflictError(path, parts)
-		}
+		// work[last] can already be set (even to a map) only by an
+		// #includeConsulKey above this key: keys are sorted, so a key comes
+		// before the keys below it. A key below an include overrides the
+		// value from the include, as in the Python version.
 		b.Log.Debugf("%s - Parsed as: %s", rel, TypeName(v))
 		work[last] = v
 
@@ -160,19 +166,92 @@ func (b *Builder) Build(path string) (value any, found bool, err error) {
 	return result, true, nil
 }
 
-func conflictError(path string, parts []string) error {
-	return errorf(`There is something wrong with this consul key
-          It looks like there is duplicate key / directory entry.
+func joinKey(path string, parts []string) string {
+	if path == "" {
+		return strings.Join(parts, "/")
+	}
+	return path + "/" + strings.Join(parts, "/")
+}
 
-          Consul allows this:
-            key1/key2        = "foo"
-            key1/key2/config = "bar"
+// conflictError explains a key that has a value and also keys below it.
+// pairs are the entries the build read; they hold the key and its
+// children. Only directives are shown literally: other values may be
+// confidential and are described by their type.
+func (b *Builder) conflictError(pairs []KV, key string) error {
+	var value []byte
+	var below []string
+	for _, kv := range pairs {
+		switch {
+		case kv.Key == key:
+			value = kv.Value
+		case strings.HasPrefix(kv.Key, key+"/") && kv.Value != nil && !strings.HasSuffix(kv.Key, "/"):
+			below = append(below, kv.Key)
+		}
+	}
 
-          So here key2 is 2 times "defined" one time as a key and the other as a directory
+	var sb strings.Builder
+	fmt.Fprintf(&sb, "Consul key %s has a value and also keys below it:\n", key)
+	width := len(key)
+	for _, k := range below[:min(len(below), 3)] {
+		width = max(width, len(k))
+	}
+	fmt.Fprintf(&sb, "  %-*s = %s\n", width, key, describeValue(value))
+	for _, k := range below[:min(len(below), 3)] {
+		fmt.Fprintf(&sb, "  %-*s = ...\n", width, k)
+	}
+	if n := len(below) - 3; n > 0 {
+		fmt.Fprintf(&sb, "  (and %d more key(s) below it)\n", n)
+	}
+	if b.KeyURL != nil {
+		if keyURL, folderURL := b.KeyURL(key, false), b.KeyURL(key, true); keyURL != "" && folderURL != "" {
+			fmt.Fprintf(&sb, "In the Consul UI:\n  the value:          %s\n  the keys below it:  %s\n", keyURL, folderURL)
+		}
+	}
+	fmt.Fprintf(&sb, `consul_to_json turns the keys below it into a JSON object, so the key cannot also hold this value.
+A key may only have keys below it when its value is a JSON/YAML map or an #includeConsulKey of a folder.
+Fix: keep only one of the two, both in Consul and in the configuration that file2consul writes:
+  - remove the value:          consul kv delete %s
+  - or remove the keys below:  consul kv delete -recurse %s/
+If the configuration no longer has one of them, run file2consul with -prune to remove the leftover keys.`, key, key)
+	return errorf("%s", sb.String())
+}
 
-          Since we parse consul to json it's not allowed to have a key which is both a string and a dict
+// ConsulUIURL returns the link to key in the Consul UI at base (e.g.
+// https://consul.example.com:8501) for datacenter dc: the edit page of the
+// key, or with folder the folder below it.
+func ConsulUIURL(base, dc, key string, folder bool) string {
+	segs := strings.Split(NormalizePath(key), "/")
+	for i, s := range segs {
+		segs[i] = url.PathEscape(s)
+	}
+	u := strings.TrimRight(base, "/") + "/ui/" + url.PathEscape(dc) + "/kv/" + strings.Join(segs, "/") + "/"
+	if !folder {
+		u += "edit"
+	}
+	return u
+}
 
-          Check the following key: %s/%s`, path, strings.Join(parts, "/"))
+// describeValue shows a directive as is and any other value as its type.
+func describeValue(raw []byte) string {
+	v, err := consulvalue.Decode(string(raw))
+	if err != nil {
+		return "(an invalid value)"
+	}
+	switch d := v.(type) {
+	case consulvalue.Directive:
+		return string(d.Kind) + " " + d.Path
+	case []any:
+		return "(a list)"
+	case map[string]any:
+		return "(a map)"
+	case string:
+		return "(text)"
+	case bool:
+		return "(a boolean)"
+	case nil:
+		return "(null)"
+	}
+	return "(a number)"
 }
 
 // parseValue interprets a raw Consul value with the rules file2consul

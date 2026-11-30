@@ -55,7 +55,8 @@ func TestDeepMergeAppendsLists(t *testing.T) {
 	}
 }
 
-// fakeConsul serves /v1/kv/<prefix>?recurse and /v1/txn from a map.
+// fakeConsul serves /v1/kv/<prefix>?recurse and /v1/txn from a map, and
+// datacenter dc-test.
 func fakeConsul(t *testing.T, kv map[string]string) (*httptest.Server, *int) {
 	reads := 0
 	tree := func(prefix string) []map[string]any {
@@ -97,6 +98,8 @@ func fakeConsul(t *testing.T, kv map[string]string) (*httptest.Server, *int) {
 				}
 			}
 			_ = json.NewEncoder(w).Encode(map[string]any{"Results": results})
+		case r.URL.Path == "/v1/catalog/datacenters":
+			_ = json.NewEncoder(w).Encode([]string{"dc-test", "dc-far"})
 		default:
 			w.WriteHeader(404)
 		}
