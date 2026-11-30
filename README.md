@@ -59,6 +59,7 @@ Flag names are case-insensitive (`-ENV` and `-env` both work). Run `file2consul 
 | `-selfinterpolate` | Also use the loaded properties as variables (after inheritance). Command-line variables take precedence. |
 | `-savereadable=file` | Also write the resulting keys/values, sorted by key, to this file (the name is interpolated). |
 | `-dc` | Consul datacenter. |
+| `-consul-ui-url` | Base URL of the Consul UI for links in messages. Default: the Consul URI; a `<name>.service.consul` host gets the datacenter (`https://consul.service.consul:8501` in `dc1` → `https://consul.service.dc1.consul:8501`). |
 | `-pathdelim` | Separator for `-in` and `-uri`. Default `::`. |
 | `-gitlab` | GitLab CI output, see [GitLab CI](#gitlab-ci). Also enables audit records and locking. |
 | `-audit-prefix` | Write an [audit record](#audit-records) under this Consul prefix for every run that changes something. Default with `-gitlab`: `file2consul/audit/`; `NONE` turns it off. |

@@ -30,7 +30,7 @@ import (
 // key from the configuration is an error; a conflict between two keys that
 // are only in Consul (not written by this run) is a warning. An include
 // target that cannot be read (ACL) is a warning, an error with -strict.
-func checkKeyFolder(st *refState, origins map[string]config.Origin, strict bool, log *slog.Logger) bool {
+func checkKeyFolder(st *refState, origins map[string]config.Origin, strict bool, links func(string, bool) string, log *slog.Logger) bool {
 	final := map[string]bool{} // key after this run -> comes from the configuration
 	add := func(k, value string, fromConfig bool) {
 		if value == "" || strings.HasSuffix(k, "/") {
@@ -66,6 +66,11 @@ func checkKeyFolder(st *refState, origins map[string]config.Origin, strict bool,
 		if at := cmpOrigin(origins, append([]string{k}, children...)); at != "" {
 			args = append(args, "defined_at", at)
 		}
+		if links != nil {
+			if u := links(k, false); u != "" {
+				args = append(args, "consul_ui", u)
+			}
+		}
 		switch {
 		case err != nil:
 			args = append(args, "error", err)
@@ -78,9 +83,11 @@ func checkKeyFolder(st *refState, origins map[string]config.Origin, strict bool,
 		case isMap:
 			log.Debug("key is also a folder: keys below are added to its map", args...)
 		case fromConfig:
+			args = append(args, "hint", "keep only one of the two in the configuration: the value or the keys below it (or make the value a JSON/YAML map); leftover keys in Consul are removed with -prune")
 			log.Error("key is also a folder, but its value is "+why+": consul_to_json cannot turn this into JSON", args...)
 			ok = false
 		default:
+			args = append(args, "hint", "remove one of the two in Consul: consul kv delete "+k+", or consul kv delete -recurse "+k+"/")
 			log.Warn("key is also a folder in Consul (not written by this run), but its value is "+why+": consul_to_json cannot turn this into JSON", args...)
 		}
 	}

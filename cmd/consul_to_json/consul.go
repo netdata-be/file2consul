@@ -1,16 +1,12 @@
 package main
 
 import (
-	"cmp"
 	"errors"
 	"net/http"
-	"net/url"
 	"sort"
 	"strings"
-	"sync"
 
 	"github.com/netdata-be/file2consul/internal/consul"
-	"github.com/netdata-be/file2consul/internal/render"
 )
 
 // consulClient reads Consul with the shared file2consul client (keep-alive,
@@ -181,46 +177,9 @@ func (s *kvStore) cached(path string) []kvPair {
 }
 
 // consulUILinks returns render.Builder.KeyURL for the Consul UI at ui, or,
-// when ui is empty, at the URL derived from the Consul API URL api (see
-// uiBaseURL). The datacenter is looked up once, the first time a link is
-// needed; when that fails, error messages have no links.
-func consulUILinks(cc *consulClient, ui, api string, log *logger) func(string, bool) string {
-	var once sync.Once
-	var dc, base string
-	return func(key string, folder bool) string {
-		once.Do(func() {
-			var err error
-			if dc, err = cc.c.Datacenter(); err != nil {
-				log.Warnf("Could not find the Consul datacenter for links to the Consul UI: %v", err)
-				return
-			}
-			base = cmp.Or(ui, uiBaseURL(api, dc))
-		})
-		if dc == "" {
-			return ""
-		}
-		return render.ConsulUIURL(base, dc, key, folder)
-	}
-}
-
-// uiBaseURL derives the Consul UI URL from the API URL: a Consul DNS name
-// without a datacenter (<name>.service.consul) gets the datacenter, so
-// https://consul.service.consul:8501 in dc1 becomes
-// https://consul.service.dc1.consul:8501. Any other URL is used as is.
-func uiBaseURL(api, dc string) string {
-	u, err := url.Parse(api)
-	if err != nil {
-		return api
-	}
-	host := u.Hostname()
-	name, ok := strings.CutSuffix(host, ".service.consul")
-	if !ok || name == "" {
-		return api
-	}
-	host = name + ".service." + dc + ".consul"
-	if port := u.Port(); port != "" {
-		host += ":" + port
-	}
-	u.Host = host
-	return strings.TrimRight(u.String(), "/")
+// when ui is empty, at the URL derived from the Consul URL.
+func consulUILinks(cc *consulClient, ui string, log *logger) func(string, bool) string {
+	return consul.UILinks(cc.c, ui, func(err error) {
+		log.Warnf("Could not find the Consul datacenter for links to the Consul UI: %v", err)
+	})
 }

@@ -1,6 +1,7 @@
 package main
 
 import (
+	"fmt"
 	"log/slog"
 	"maps"
 	"slices"
@@ -215,6 +216,7 @@ func checkConsulRefs(desired map[string]string, current map[string]consul.Entry,
 		exists, onlyPruned, err := st.lookup(r.path)
 		switch {
 		case err != nil && strings.Contains(err.Error(), "status=403"):
+			args = append(args, "hint", "the Consul token may not read this path; give it read access to it (key_prefix), or check the reference by hand")
 			if o.strict {
 				log.Error("Consul reference could not be checked (permission denied)", args...)
 				ok = false
@@ -222,22 +224,35 @@ func checkConsulRefs(desired map[string]string, current map[string]consul.Entry,
 				log.Warn("Consul reference could not be checked (permission denied)", args...)
 			}
 		case err != nil:
-			log.Error("checking Consul reference failed", append(args, "error", err)...)
+			log.Error("checking Consul reference failed", append(args, "error", err, "hint", "check that Consul is reachable")...)
 			ok = false
 		case exists:
 			checked++
-		case onlyPruned && o.pruneDryRun:
-			log.Warn("Consul reference points to a key that -prune would delete", args...)
 		case onlyPruned:
-			log.Error("Consul reference points to a key that -prune deletes", args...)
-			ok = false
+			args = append(args, "hint", "the target is in Consul but no longer in the configuration, so -prune deletes it: add it back to the configuration, or change the reference")
+			if o.pruneDryRun {
+				log.Warn("Consul reference points to a key that -prune would delete", args...)
+			} else {
+				log.Error("Consul reference points to a key that -prune deletes", args...)
+				ok = false
+			}
 		default:
+			if folder, names := st.nearest(r.path); folder != "" {
+				args = append(args, "nearest_folder", folder+"/", "folder_has", summarizeNames(names, 15))
+				if o.links != nil {
+					if u := o.links(folder, true); u != "" {
+						args = append(args, "consul_ui", u)
+					}
+				}
+			}
+			args = append(args, "hint", "create the target key, or fix the path of the reference at defined_at")
 			log.Error("Consul reference does not exist", args...)
 			ok = false
 		}
 	}
 	for _, loop := range refLoops(refs, desired) {
-		log.Warn("Consul reference loop", "keys", strings.Join(loop, " -> "))
+		log.Warn("Consul reference loop", "keys", strings.Join(loop, " -> "),
+			"hint", "consul_to_json stops on this loop: change one of these references so the chain does not point back")
 	}
 	log.Info("Consul references checked", "references", len(refs), "exist", checked)
 	return ok
@@ -283,4 +298,61 @@ func refLoops(refs []consulRef, desired map[string]string) [][]string {
 		}
 	}
 	return loops
+}
+
+// nearest walks up from path to the first folder that exists after this
+// run (at most four levels) and returns it with the names directly below
+// it ("name" for a key, "name/" for a folder).
+func (s *refState) nearest(path string) (string, []string) {
+	parts := strings.Split(strings.Trim(path, "/"), "/")
+	for n := len(parts) - 1; n >= max(1, len(parts)-4); n-- {
+		folder := strings.Join(parts[:n], "/")
+		if exists, err := s.folder(folder); err != nil || !exists {
+			continue
+		}
+		seen := map[string]bool{}
+		var names []string
+		add := func(k string) {
+			rel, ok := strings.CutPrefix(k, folder+"/")
+			if !ok || rel == "" {
+				return
+			}
+			name, _, sub := strings.Cut(rel, "/")
+			if sub {
+				name += "/"
+			}
+			if !seen[name] {
+				seen[name] = true
+				names = append(names, name)
+			}
+		}
+		for k := range s.desired {
+			add(k)
+		}
+		for k := range s.kept {
+			add(k)
+		}
+		for k := range s.current {
+			if !s.deleted[k] {
+				add(k)
+			}
+		}
+		for _, k := range s.outside[folder] {
+			add(k)
+		}
+		for k := range s.outsideValues {
+			add(k)
+		}
+		slices.Sort(names)
+		return folder, names
+	}
+	return "", nil
+}
+
+// summarizeNames joins at most limit names, noting how many are left out.
+func summarizeNames(names []string, limit int) string {
+	if len(names) <= limit {
+		return strings.Join(names, ", ")
+	}
+	return strings.Join(names[:limit], ", ") + fmt.Sprintf(", ... (%d more)", len(names)-limit)
 }

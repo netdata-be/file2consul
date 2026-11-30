@@ -403,7 +403,7 @@ Fix: give the GitLab job an environment (environment: name), or pass --remove-va
 
 	store := newKVStore(cc, log)
 	b := newBuilder(store, vault, log, cfg.overrides)
-	b.KeyURL = consulUILinks(cc, cfg.consulUI, cfg.consul.url(), log)
+	b.KeyURL = consulUILinks(cc, cfg.consulUI, log)
 
 	// Prefetching is only an optimisation: if it fails (e.g. ACL denies a
 	// guessed include target), build() reads lazily and reports real errors.

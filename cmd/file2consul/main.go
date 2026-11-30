@@ -82,6 +82,8 @@ func (v varFlag) Set(s string) error {
 
 type options struct {
 	in, uri, pathDelim, dc, prefix, saveReadable, cache string
+	consulUI                                            string
+	links                                               func(key string, folder bool) string // Consul UI links of the current server
 	env, company, appName                               string
 	vars                                                varFlag
 	exclude                                             listFlag
@@ -124,6 +126,7 @@ func parseArgs(args []string, stderr io.Writer) (*options, error) {
 	fs.StringVar(&o.uri, "uri", "http://127.0.0.1:8500", "Consul server URI(s), separated by -pathdelim; NONE = do not contact Consul")
 	fs.StringVar(&o.pathDelim, "pathdelim", "::", "separator for lists in -in and -uri")
 	fs.StringVar(&o.dc, "dc", "", "Consul datacenter")
+	fs.StringVar(&o.consulUI, "consul-ui-url", "", "base URL of the Consul UI for links in messages (default: the Consul URI; a <name>.service.consul host gets the datacenter)")
 	fs.StringVar(&o.prefix, "prefix", "", "key prefix read from Consul to compare against (default: longest common folder of all keys)")
 	fs.BoolVar(&o.relative, "relative", false, "keys in the input files are relative to -prefix; a key starting with / is absolute (requires -prefix)")
 	fs.StringVar(&o.saveReadable, "savereadable", "", "also write the resulting keys/values, sorted, to this file (interpolated, e.g. data/{env}.txt)")
@@ -399,6 +402,9 @@ func run(args []string, stdout, stderr io.Writer) int {
 func syncServer(server int, uri string, desired map[string]string, o *options, p *diff.Printer, stdout io.Writer, log *slog.Logger) bool {
 	log = log.With("consul", uri)
 	client := consul.NewClient(uri, o.dc)
+	o.links = consul.UILinks(client, o.consulUI, func(err error) {
+		log.Debug("no Consul UI links: datacenter unknown", "error", err)
+	})
 	prefix := o.prefix
 	if prefix == "" {
 		prefix = consul.CommonKeyPrefix(slices.Collect(maps.Keys(desired)))
@@ -406,7 +412,8 @@ func syncServer(server int, uri string, desired map[string]string, o *options, p
 	if o.lockPrefix != "" {
 		lock, err := takeLock(client, o, prefix, log)
 		if err != nil {
-			log.Error("Consul lock not acquired; nothing read or written", "error", err)
+			log.Error("Consul lock not acquired; nothing read or written", "error", err,
+				"hint", "another file2consul run holds the lock on this prefix: wait for it, or check the lock keys below "+o.lockPrefix)
 			return false
 		}
 		defer lock.Release()
@@ -414,7 +421,8 @@ func syncServer(server int, uri string, desired map[string]string, o *options, p
 	log.Debug("reading current state", "prefix", prefix)
 	current, err := client.GetTree(prefix)
 	if err != nil {
-		log.Error("reading current values failed", "error", err)
+		log.Error("reading current values failed; nothing written to Consul", "prefix", prefix, "error", err,
+			"hint", "check that Consul is reachable (-uri) and that the Consul token (CONSUL_HTTP_TOKEN) may read this prefix")
 		return false
 	}
 	// Keys outside the prefix are read one by one so they are compared
@@ -423,7 +431,8 @@ func syncServer(server int, uri string, desired map[string]string, o *options, p
 		log.Debug("keys outside -prefix, read individually", "prefix", prefix, "count", len(outside), "keys", outside)
 		extra, err := client.GetKeys(outside)
 		if err != nil {
-			log.Error("reading current values failed", "error", err)
+			log.Error("reading current values failed; nothing written to Consul", "keys_outside_prefix", len(outside), "error", err,
+				"hint", "check that the Consul token (CONSUL_HTTP_TOKEN) may read the keys outside -prefix, or move them below -prefix")
 			return false
 		}
 		maps.Copy(current, extra)
@@ -465,7 +474,7 @@ func syncServer(server int, uri string, desired map[string]string, o *options, p
 		log.Error("Consul reference check failed; nothing written to Consul")
 		return false
 	}
-	if !checkKeyFolder(newRefState(desired, current, kept, plan, prefix, client), o.origins, o.strict, log) {
+	if !checkKeyFolder(newRefState(desired, current, kept, plan, prefix, client), o.origins, o.strict, o.links, log) {
 		log.Error("key/folder check failed; nothing written to Consul")
 		return false
 	}
@@ -555,12 +564,14 @@ func syncServer(server int, uri string, desired map[string]string, o *options, p
 			o.report.addResult(result)
 		}
 		for _, k := range slices.Sorted(maps.Keys(res.Conflicts)) {
-			log.Error("key not written", "key", k, "reason", res.Conflicts[k])
+			log.Error("key not written", "key", k, "reason", res.Conflicts[k],
+				"hint", "the key changed in Consul during this run; run file2consul again")
 			ok = false
 		}
 	}
 	if err != nil {
-		log.Error("writing failed", "error", err)
+		log.Error("writing failed", "prefix", prefix, "error", err,
+			"hint", "check that Consul is reachable and that the Consul token (CONSUL_HTTP_TOKEN) may write below this prefix")
 	}
 	if o.auditPrefix != "" && res != nil && len(res.Written)+len(res.Conflicts) > 0 {
 		values := make(map[string]string, len(plan))
@@ -715,12 +726,14 @@ func checkInput(desired map[string]string, origins map[string]config.Origin, str
 	for _, k := range slices.Sorted(maps.Keys(desired)) {
 		at := origins[k].String()
 		if names := append(config.Leftovers(k), config.Leftovers(desired[k])...); len(names) > 0 {
-			report("unresolved placeholder", "key", k, "placeholders", strings.Join(names, ","), "defined_at", at)
+			report("unresolved placeholder", "key", k, "placeholders", strings.Join(names, ","), "defined_at", at,
+				"hint", "define it with -var name=value (or -env, -company, -appname), or fix a typo in the name")
 		}
 		// Directives and #base64 must be readable by consul_to_json.
 		if _, err := consulvalue.Decode(desired[k]); err != nil {
 			for _, line := range strings.Split(err.Error(), "\n") {
-				log.Error("invalid directive", "key", k, "problem", line, "defined_at", at)
+				log.Error("invalid directive", "key", k, "problem", line, "defined_at", at,
+					"hint", "fix the value at defined_at; a directive is #includeConsulKey <path>, #vaultPath <path>, #vaultSecret <path> or #base64 <data>")
 			}
 			ok = false
 		}
@@ -729,7 +742,8 @@ func checkInput(desired map[string]string, origins map[string]config.Origin, str
 			if p.Error {
 				// Detection only returns a type on strong signals, so an
 				// invalid value is always an error.
-				log.Error("invalid value", "key", k, "type", string(kind), "problem", p.Msg, "defined_at", at)
+				log.Error("invalid value", "key", k, "type", string(kind), "problem", p.Msg, "defined_at", at,
+					"hint", "fix the value at defined_at")
 				ok = false
 			} else {
 				report("value warning", "key", k, "type", string(kind), "problem", p.Msg, "defined_at", at)
@@ -845,10 +859,12 @@ func prepareVault(desired map[string]string, o *options, log *slog.Logger) *vaul
 	client, err := vault.FromEnv(vault.Config{Role: o.vaultRole, AuthPath: o.vaultAuthPath, IDTokenEnv: o.vaultIDTokenEnv})
 	switch {
 	case err != nil:
-		log.Warn("skipping Vault validation: cannot log in to Vault", "references", len(vc.refs), "error", err)
+		log.Warn("skipping Vault validation: cannot log in to Vault", "references", len(vc.refs), "error", err,
+			"hint", "set VAULT_TOKEN, or a JWT role (-vault-role) with the GitLab id_token; -vault-check=false skips the check without this warning")
 		return nil
 	case client == nil:
-		log.Warn("skipping Vault validation: VAULT_ADDR is not set", "references", len(vc.refs))
+		log.Warn("skipping Vault validation: VAULT_ADDR is not set", "references", len(vc.refs),
+			"hint", "set VAULT_ADDR (and VAULT_TOKEN or -vault-role) to check the references; -vault-check=false skips the check without this warning")
 		return nil
 	}
 	vc.client = client
@@ -872,9 +888,10 @@ func (vc *vaultCheck) check(origins map[string]config.Origin, strict bool, log *
 		args := []any{"ref", string(r.Kind) + " " + r.Path, "detail", res.Detail, "keys", strings.Join(keys, ","), "defined_at", origins[keys[0]].String()}
 		switch res.Status {
 		case vault.Missing:
-			log.Error("Vault reference does not exist", args...)
+			log.Error("Vault reference does not exist", append(args, "hint", "create the secret in Vault, or fix the path in the value at defined_at")...)
 			ok = false
 		case vault.Unknown:
+			args = append(args, "hint", "the Vault token must be able to list the mounts (sys/internal/ui/mounts) and read the metadata of this path; check that Vault is reachable")
 			if strict {
 				log.Error("Vault reference could not be checked", args...)
 				ok = false
@@ -913,7 +930,8 @@ func reportSkipped(skipped []config.SkippedInclude, o *options, log *slog.Logger
 	ok := true
 	for _, sk := range skipped {
 		o.keepKeys[sk.Key] = true
-		args := []any{"key", sk.Key, "include", sk.Include, "defined_at", fmt.Sprintf("%s:%d", sk.At.File, sk.At.Line)}
+		args := []any{"key", sk.Key, "include", sk.Include, "defined_at", fmt.Sprintf("%s:%d", sk.At.File, sk.At.Line),
+			"hint", "create the file or fix the path after @; until then the key keeps its current value in Consul"}
 		if o.strict {
 			log.Error("include file does not exist", args...)
 			ok = false
