@@ -5,8 +5,10 @@ import (
 	"net/http"
 	"sort"
 	"strings"
+	"sync"
 
 	"github.com/netdata-be/file2consul/internal/consul"
+	"github.com/netdata-be/file2consul/internal/render"
 )
 
 // consulClient reads Consul with the shared file2consul client (keep-alive,
@@ -174,4 +176,24 @@ func (s *kvStore) cached(path string) []kvPair {
 	}
 	sort.Slice(out, func(i, j int) bool { return out[i].Key < out[j].Key })
 	return out
+}
+
+// consulUILinks returns render.Builder.KeyURL for the Consul UI at base.
+// The datacenter is looked up once, the first time a link is needed; when
+// that fails, error messages have no links.
+func consulUILinks(cc *consulClient, base string, log *logger) func(string, bool) string {
+	var once sync.Once
+	var dc string
+	return func(key string, folder bool) string {
+		once.Do(func() {
+			var err error
+			if dc, err = cc.c.Datacenter(); err != nil {
+				log.Warnf("Could not find the Consul datacenter for links to the Consul UI: %v", err)
+			}
+		})
+		if dc == "" {
+			return ""
+		}
+		return render.ConsulUIURL(base, dc, key, folder)
+	}
 }

@@ -67,3 +67,19 @@ func TestKeyAndFolderError(t *testing.T) {
 		t.Errorf("message shows a plain value:\n%s", msg)
 	}
 }
+
+func TestConsulUIURL(t *testing.T) {
+	for _, c := range []struct {
+		key    string
+		folder bool
+		want   string
+	}{
+		{"app/db/vault_path", false, "https://c:8501/ui/dc1/kv/app/db/vault_path/edit"},
+		{"/app/db/vault_path/", true, "https://c:8501/ui/dc1/kv/app/db/vault_path/"},
+		{"app/a b/c#d", false, "https://c:8501/ui/dc1/kv/app/a%20b/c%23d/edit"},
+	} {
+		if got := ConsulUIURL("https://c:8501/", "dc1", c.key, c.folder); got != c.want {
+			t.Errorf("ConsulUIURL(%q, %v) = %q, want %q", c.key, c.folder, got, c.want)
+		}
+	}
+}

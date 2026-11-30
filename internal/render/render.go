@@ -8,6 +8,7 @@ package render
 import (
 	"encoding/json"
 	"fmt"
+	"net/url"
 	"strings"
 
 	"github.com/netdata-be/file2consul/pkg/consulvalue"
@@ -67,6 +68,10 @@ type Builder struct {
 	Log       Logger
 	Overrides map[string]*Override // consul key -> literal value
 	Warnings  bool
+	// KeyURL returns a link to a key (folder false) or to the folder
+	// below a key (folder true) in the Consul UI, used in error messages.
+	// Nil or an empty result means no links.
+	KeyURL func(key string, folder bool) string
 
 	stack []string // include chain, for cycle detection
 }
@@ -114,7 +119,7 @@ func (b *Builder) Build(path string) (value any, found bool, err error) {
 		if rel == "" || strings.HasSuffix(rel, "/") {
 			// Folder marker (e.g. created via the Consul UI) or the base key itself.
 			if kv.Value != nil && rel == "" {
-				return nil, false, conflictError(pairs, kv.Key)
+				return nil, false, b.conflictError(pairs, kv.Key)
 			}
 			continue
 		}
@@ -134,7 +139,7 @@ func (b *Builder) Build(path string) (value any, found bool, err error) {
 			case map[string]any:
 				work = existing
 			default:
-				return nil, false, conflictError(pairs, joinKey(path, parts[:i+1]))
+				return nil, false, b.conflictError(pairs, joinKey(path, parts[:i+1]))
 			}
 		}
 		last := parts[len(parts)-1]
@@ -144,7 +149,7 @@ func (b *Builder) Build(path string) (value any, found bool, err error) {
 			return nil, false, err
 		}
 		if _, isMap := work[last].(map[string]any); isMap {
-			return nil, false, conflictError(pairs, kv.Key)
+			return nil, false, b.conflictError(pairs, kv.Key)
 		}
 		b.Log.Debugf("%s - Parsed as: %s", rel, TypeName(v))
 		work[last] = v
@@ -171,7 +176,7 @@ func joinKey(path string, parts []string) string {
 // pairs are the entries the build read; they hold the key and its
 // children. Only directives are shown literally: other values may be
 // confidential and are described by their type.
-func conflictError(pairs []KV, key string) error {
+func (b *Builder) conflictError(pairs []KV, key string) error {
 	var value []byte
 	var below []string
 	for _, kv := range pairs {
@@ -183,26 +188,46 @@ func conflictError(pairs []KV, key string) error {
 		}
 	}
 
-	var b strings.Builder
-	fmt.Fprintf(&b, "Consul key %s has a value and also keys below it:\n", key)
+	var sb strings.Builder
+	fmt.Fprintf(&sb, "Consul key %s has a value and also keys below it:\n", key)
 	width := len(key)
 	for _, k := range below[:min(len(below), 3)] {
 		width = max(width, len(k))
 	}
-	fmt.Fprintf(&b, "  %-*s = %s\n", width, key, describeValue(value))
+	fmt.Fprintf(&sb, "  %-*s = %s\n", width, key, describeValue(value))
 	for _, k := range below[:min(len(below), 3)] {
-		fmt.Fprintf(&b, "  %-*s = ...\n", width, k)
+		fmt.Fprintf(&sb, "  %-*s = ...\n", width, k)
 	}
 	if n := len(below) - 3; n > 0 {
-		fmt.Fprintf(&b, "  (and %d more key(s) below it)\n", n)
+		fmt.Fprintf(&sb, "  (and %d more key(s) below it)\n", n)
 	}
-	fmt.Fprintf(&b, `consul_to_json turns the keys below it into a JSON object, so the key cannot also hold this value.
+	if b.KeyURL != nil {
+		if keyURL, folderURL := b.KeyURL(key, false), b.KeyURL(key, true); keyURL != "" && folderURL != "" {
+			fmt.Fprintf(&sb, "In the Consul UI:\n  the value:          %s\n  the keys below it:  %s\n", keyURL, folderURL)
+		}
+	}
+	fmt.Fprintf(&sb, `consul_to_json turns the keys below it into a JSON object, so the key cannot also hold this value.
 A key may only have keys below it when its value is a JSON/YAML map or an #includeConsulKey of a folder.
 Fix: keep only one of the two, both in Consul and in the configuration that file2consul writes:
   - remove the value:          consul kv delete %s
   - or remove the keys below:  consul kv delete -recurse %s/
 If the configuration no longer has one of them, run file2consul with -prune to remove the leftover keys.`, key, key)
-	return errorf("%s", b.String())
+	return errorf("%s", sb.String())
+}
+
+// ConsulUIURL returns the link to key in the Consul UI at base (e.g.
+// https://consul.example.com:8501) for datacenter dc: the edit page of the
+// key, or with folder the folder below it.
+func ConsulUIURL(base, dc, key string, folder bool) string {
+	segs := strings.Split(NormalizePath(key), "/")
+	for i, s := range segs {
+		segs[i] = url.PathEscape(s)
+	}
+	u := strings.TrimRight(base, "/") + "/ui/" + url.PathEscape(dc) + "/kv/" + strings.Join(segs, "/") + "/"
+	if !folder {
+		u += "edit"
+	}
+	return u
 }
 
 // describeValue shows a directive as is and any other value as its type.

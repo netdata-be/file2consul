@@ -558,6 +558,38 @@ func (c *Client) ListKeys(prefix string) ([]string, error) {
 	return keys, nil
 }
 
+// Datacenter returns the datacenter the client reads from: DataCenter when
+// set, else the datacenter of the agent (GET /v1/agent/self, needs
+// agent:read), else the nearest one (GET /v1/catalog/datacenters, sorted
+// by round trip time, no ACL needed).
+func (c *Client) Datacenter() (string, error) {
+	if c.DataCenter != "" {
+		return c.DataCenter, nil
+	}
+	status, _, body, err := c.do("GET", "/v1/agent/self", nil, nil)
+	if err == nil && status == http.StatusOK {
+		var self struct{ Config struct{ Datacenter string } }
+		if json.Unmarshal(body, &self) == nil && self.Config.Datacenter != "" {
+			return self.Config.Datacenter, nil
+		}
+	}
+	status, _, body, err = c.do("GET", "/v1/catalog/datacenters", nil, nil)
+	if err != nil {
+		return "", err
+	}
+	if status != http.StatusOK {
+		return "", &StatusError{What: "GET catalog datacenters", Status: status, Body: strings.TrimSpace(string(body))}
+	}
+	var dcs []string
+	if err := json.Unmarshal(body, &dcs); err != nil {
+		return "", fmt.Errorf("decode datacenters: %v", err)
+	}
+	if len(dcs) == 0 {
+		return "", fmt.Errorf("Consul returned no datacenters")
+	}
+	return dcs[0], nil
+}
+
 // Create writes a new key; it fails with an error if the key exists.
 func (c *Client) Create(key string, value string) error {
 	res := &Result{Conflicts: make(map[string]string)}
