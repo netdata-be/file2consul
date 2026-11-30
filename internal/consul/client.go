@@ -112,7 +112,12 @@ type StatusError struct {
 }
 
 func (e *StatusError) Error() string {
-	return fmt.Sprintf("%s status=%d body=%s", e.What, e.Status, e.Body)
+	msg := fmt.Sprintf("%s status=%d body=%s", e.What, e.Status, e.Body)
+	switch e.Status {
+	case http.StatusUnauthorized, http.StatusForbidden:
+		msg += " (the Consul token, CONSUL_HTTP_TOKEN, is missing or its ACL policy does not allow this)"
+	}
+	return msg
 }
 
 // do executes a request and always drains + closes the body, which is
