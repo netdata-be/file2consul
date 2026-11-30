@@ -96,6 +96,7 @@ Errors are reported for every key. The value becomes `[Err. …]` and the run ex
 | `--consul-token-from-vault PATH` | Read a Consul token from Vault (e.g. `consul/creds/tfstates`) before reading Consul. If that token is denied (403), the previous token is used. |
 | `--consul-datacenter DC` | Consul datacenter to read from. It is also used in the Consul UI links in error messages. Default: the datacenter of the Consul agent (`/v1/agent/self`, else the nearest one from `/v1/catalog/datacenters`), looked up only when a link is needed |
 | `--consul-ui-url URL` | Base URL of the Consul UI for those links. Default: the Consul URL; a `<name>.service.consul` host gets the datacenter, so `https://consul.service.consul:8501` in `dc1` becomes `https://consul.service.dc1.consul:8501` |
+| `--no-color` | No colours in the log. By default the log is coloured in a terminal and in GitLab CI (`GITLAB_CI` set): errors red, warnings yellow, Consul keys cyan, directives magenta, links underlined, `Fix:` green. `NO_COLOR` turns colours off too. |
 | `--env-file FILE` | Write `export VAULT_ADDR=…` (from `vault.schema/address/port` in the output) and `export CONSUL_HTTP_TOKEN=…` (if read from Vault) |
 | `consul_to_json consul-token [--path P] [--env-file F]` | Only get the Consul token from Vault |
 | `get_vault_token` / `consul_to_json vault-login [-r ROLE] [-t JWT]` | Exchange a GitLab JWT (`VAULT_ID_TOKEN`, `CI_JOB_JWT_V2`, `CI_JOB_JWT`) for a Vault token |
@@ -104,7 +105,7 @@ Errors are reported for every key. The value becomes `[Err. …]` and the run ex
 
 Run `consul_to_json -h` for all flags and environment variables (`CONSUL_HTTP_ADDR`, `CONSUL_HTTP_TOKEN`,
 `CONSUL_HTTP_SSL_VERIFY`, `CONSUL_CACERT`, `VAULT_ADDR`, `VAULT_TOKEN`, `VAULT_SKIP_VERIFY`, `VAULT_CACERT`,
-`VAULT_NAMESPACE`, `CI_ENVIRONMENT_NAME`, `DEBUG`).
+`VAULT_NAMESPACE`, `CI_ENVIRONMENT_NAME`, `DEBUG`, `NO_COLOR`).
 
 ## Behaviour
 

@@ -19,7 +19,7 @@ func firstEnv(names ...string) string {
 // cmdVaultLogin replaces the Python get_vault_token script: it exchanges a
 // GitLab JWT for a Vault token and prints the token on stdout.
 func cmdVaultLogin(args []string) int {
-	log := &logger{debug: os.Getenv("DEBUG") != ""}
+	log := newLogger(os.Getenv("DEBUG") != "", false)
 	fs := flag.NewFlagSet("vault-login", flag.ContinueOnError)
 	role := firstEnv("CI_PROJECT_NAME")
 	jwt := firstEnv("VAULT_ID_TOKEN", "CI_JOB_JWT_V2", "CI_JOB_JWT")
@@ -64,7 +64,7 @@ func cmdVaultLogin(args []string) int {
 // cmdConsulToken reads a dynamic Consul token from Vault. Used by the
 // entrypoint when consul_to_json itself is not run.
 func cmdConsulToken(args []string) int {
-	log := &logger{debug: os.Getenv("DEBUG") != ""}
+	log := newLogger(os.Getenv("DEBUG") != "", false)
 	fs := flag.NewFlagSet("consul-token", flag.ContinueOnError)
 	path := fs.String("path", "consul/creds/tfstates", "Vault path of the Consul secrets engine role")
 	envFile := fs.String("env-file", "", "Write 'export CONSUL_HTTP_TOKEN=...' to this file instead of printing the token")
