@@ -446,21 +446,6 @@ Fix: pass the folder above it as --basepath.`, cfg.basepath)
 	// The Vault address terraform will use, as configured in Consul.
 	dataVaultAddr, vaultAddrErr := vaultAddrFromOutput(output)
 
-	// If the configured Vault could not hand out a Consul token, try the
-	// Vault from the Consul data (that is what the old entrypoint used).
-	if cfg.consulTokenVP != "" && consulTokenFromVault == "" && vaultAddrErr == nil && dataVaultAddr != cfg.vault.url() {
-		if e, err := cfg.vault.fromEnv(dataVaultAddr, "https"); err == nil {
-			if dv, err := newVaultClient(e, vaultToken, log); err == nil {
-				if tok, err := dv.consulCreds(cfg.consulTokenVP); err == nil {
-					log.Infof("Consul token found in Vault %s (%s)", dataVaultAddr, cfg.consulTokenVP)
-					consulTokenFromVault = tok
-				} else {
-					log.Warnf("Could not read a Consul token from Vault %s either: %v", dataVaultAddr, err)
-				}
-			}
-		}
-	}
-
 	// For the inspection YAML: where every value comes from.
 	origins := map[string]string{}
 	if cfg.yamlFile != "" {
