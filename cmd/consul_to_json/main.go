@@ -48,6 +48,7 @@ Generate json (or yaml) output based on consul path
       --set-if-present=KEY=VALUE   Same as --set, but silently ignored if KEY is not used. Repeatable.
       --consul-token-from-vault=P  Read a Consul token from Vault path P (e.g. consul/creds/tfstates)
                                    before reading Consul. Failure is a warning, not an error.
+                                   Skipped when CONSUL_HTTP_TOKEN or CONSUL_TOKEN is set.
       --consul-path=MODE           Where the _consul_path metadata goes: inline (default, a _consul_path map
                                    on every level), file (a separate flat JSON file, see --consul-path-file)
                                    or off
@@ -69,7 +70,8 @@ Generate json (or yaml) output based on consul path
 
   CONSUL_HTTP_ADDR                 Optional - If set it gets priority over the config flags consul-host / consul-port / consul-scheme
   CONSUL_HTTP_SSL                  Optional - "true" forces https for CONSUL_HTTP_ADDR without a scheme
-  CONSUL_HTTP_TOKEN                Optional - Consul ACL token
+  CONSUL_HTTP_TOKEN                Optional - Consul ACL token; when set, --consul-token-from-vault is skipped
+  CONSUL_TOKEN                     Optional - Consul ACL token if CONSUL_HTTP_TOKEN is not set (same effect)
   CONSUL_HTTP_SSL_VERIFY           Optional - "false" disables TLS verification for Consul
   CONSUL_CACERT                    Optional - CA file to verify Consul
   VAULT_ADDR                       Optional - If set it gets priority over the config flags vault-host / vault-port / vault-scheme
@@ -338,6 +340,17 @@ func main() {
 	os.Exit(exitCode(log, code, err))
 }
 
+// consulTokenEnv returns the environment variable that already holds a
+// Consul token (CONSUL_HTTP_TOKEN, else CONSUL_TOKEN), or "".
+func consulTokenEnv() string {
+	for _, k := range []string{"CONSUL_HTTP_TOKEN", "CONSUL_TOKEN"} {
+		if os.Getenv(k) != "" {
+			return k
+		}
+	}
+	return ""
+}
+
 // exitCode logs a run error and maps it to the process exit code.
 func exitCode(log *logger, code int, err error) int {
 	if err == nil {
@@ -366,6 +379,9 @@ func run(cfg *config, log *logger) (int, error) {
 	}
 	cc := newConsulClient(cfg.consul.url(), log)
 	cc.c.DataCenter = cfg.consulDC
+	if cc.c.Token == "" {
+		cc.c.Token = os.Getenv("CONSUL_TOKEN")
+	}
 	log.Infof("Consul connection string: %s", cfg.consul.url())
 
 	vaultToken, ok := os.LookupEnv("VAULT_TOKEN")
@@ -393,7 +409,9 @@ Fix: give the GitLab job an environment (environment: name), or pass --remove-va
 
 	// Get the Consul token before reading Consul, so the reads use it too.
 	consulTokenFromVault := ""
-	if cfg.consulTokenVP != "" {
+	if env := consulTokenEnv(); cfg.consulTokenVP != "" && env != "" {
+		log.Infof("%s is set, so using it as the Consul token instead of reading one from Vault (%s)", env, cfg.consulTokenVP)
+	} else if cfg.consulTokenVP != "" {
 		tok, err := vault.consulCreds(cfg.consulTokenVP)
 		if err != nil {
 			log.Warnf("Could not read a Consul token from Vault %s at %s, reading Consul with CONSUL_HTTP_TOKEN instead: %v", cfg.vault.url(), cfg.consulTokenVP, err)
